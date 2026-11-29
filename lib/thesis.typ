@@ -2,7 +2,7 @@
 // (/research/<thesis>/, slug "<thesis>"), and each chapter is
 // content/research/<thesis>/<stem>.typ (/research/<thesis>/<stem>/, slug
 // "<thesis>-<stem>"). Each thesis is described once in `theses` below; the
-// Research page (/research/) lists them in this order.
+// About page lists them in this order. /research/ itself has no page.
 //
 // To add one: a new entry here, a folder in content/research/, and figures
 // in assets/research/<thesis>/figures/.
@@ -111,7 +111,7 @@
   })
 }
 
-// The theses as a list, for the Research page.
+// The theses as a list, for the About page.
 #let thesis-list() = html.ul(class: "list", theses.pairs().map(((key, t)) => html.li({
   html.span(class: "list-meta", t.date.split(" ").last())
   [ ]
