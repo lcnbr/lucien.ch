@@ -1,6 +1,7 @@
 // The HTML shell shared by every page: <head>, site header, footer.
 #import "config.typ": site
 #import "state.typ": current
+#import "logo.typ": logo-shape, logo-parts
 
 // Which header section a path belongs to, and the trail of links above the
 // page heading ("About › Thesis" on a thesis chapter). Sections and the pages
@@ -24,24 +25,24 @@
   out
 }
 
-// The logo, dash dot dot dash dot dot, as inline SVG in the text colour. In
-// units of a bar: bars 1 × 0.4, dots 0.4 across, gaps 0.6. The PDF CV draws
-// the same shape with boxes (`pdf-logo` in cv.typ), assets/mark.js draws it as
-// dashes, and assets/favicon.svg stacks it in two rows.
+// The logo (lib/logo.typ) as inline SVG in the text colour, in units of u.
 #let logo(class: "logo") = {
-  let x = 0
-  let parts = ()
-  for w in (1, 0.4, 0.4, 1, 0.4, 0.4) {
-    parts.push(html.elem("rect", attrs: (x: str(calc.round(x, digits: 2)), y: "0", width: str(w), height: "0.4", rx: "0.2")))
-    x += w + 0.6
-  }
-  html.elem("svg", attrs: (class: class, viewBox: "0 0 6.6 0.4", "aria-hidden": "true"), parts.join())
+  let n(x) = str(calc.round(x, digits: 3))
+  let (thick, dot) = (logo-shape.thick, logo-shape.dot)
+  let h = calc.max(thick, dot)
+  let (parts, len) = logo-parts()
+  let shapes = parts.map(((kind, x, w)) => if kind == "dash" {
+    html.elem("rect", attrs: (x: n(x), y: n((h - thick) / 2), width: n(w), height: n(thick), rx: n(thick / 2)))
+  } else {
+    html.elem("circle", attrs: (cx: n(x + w / 2), cy: n(h / 2), r: n(w / 2)))
+  })
+  html.elem("svg", attrs: (class: class, viewBox: "0 0 " + n(len) + " " + n(h), "aria-hidden": "true"), shapes.join())
 }
 
-// The header logo is where the scroll mark (assets/mark.js) starts from: it
-// takes over from it once the header has scrolled away.
+// The sections and search, then the logo on the right, linking home. The
+// scroll mark (assets/mark.js) takes over from this logo once it has scrolled
+// up to the top edge of the window.
 #let nav-bar(path) = html.header(class: "site-header", {
-  html.a(class: "site-title", href: "/", { logo(); html.span(site.title) })
   html.nav(aria-label: "Site", {
     let here = section-of(path)
     for n in site.nav {
@@ -56,6 +57,7 @@
       html.elem("kbd", attrs: (class: "search-key"), "⌘K")
     })
   })
+  html.a(class: "site-title", href: "/", aria-label: site.title, logo())
 })
 
 // `title` is plain text for <title>; `heading` is the visible page heading
@@ -64,7 +66,7 @@
 // Every page has the same head: an optional trail of links (`crumbs`, from
 // the path), the heading, and an optional `meta` line (date, status, tags…).
 // `path` is the page's URL; content pages take it from the manifest.
-#let shell(title: none, description: none, heading: none, kind: "page", path: none, meta: none, actions: none, body) = {
+#let shell(title: none, description: none, heading: none, kind: "page", path: none, meta: none, actions: none, aside: none, body) = {
   set text(lang: site.lang)
   // HTML export drops equation numbers; put them back beside numbered equations.
   show math.equation.where(block: true): it => {
@@ -121,6 +123,8 @@
       html.main({
         if heading != none {
           html.header(class: "page-head", {
+            // `aside` (the CV's photo) floats beside the whole head.
+            if aside != none { aside }
             let cs = crumbs(path)
             if cs.len() > 0 {
               html.nav(class: "crumbs", aria-label: "Breadcrumb", cs.map(c => html.a(href: c.href, c.label)).join(html.span(class: "sep", aria-hidden: true, "/")))
@@ -138,6 +142,9 @@
         }
         body
       })
+      // The same way round as the header: copyright and links on the left,
+      // the logo alone on the right, where the scroll mark (assets/mark.js)
+      // ends up, with room beside it for the mark's U-turn.
       html.footer(class: "site-footer", {
         html.span[© #site.author]
         html.nav(aria-label: "More", {
@@ -151,6 +158,7 @@
             }
           }
         })
+        logo()
       })
     })
   })

@@ -86,7 +86,8 @@ as `--input`s to put them in a PDF you build yourself (see the top of
 - `assets/` — CSS, fonts, `graph.js` (the notes graph), `hover.js` (hover
   previews of linked pages, equations and figures, plus "+" toggles that unfold a
   garden note inline) and `mark.js` (the scroll mark: the logo from the CV runs
-  round the edge of the window as the page scrolls, leaving a line behind it).
+  from the header logo down the edge of the window to the footer logo as the
+  page scrolls).
   None has dependencies.
 - `tools/site/` — the build tool (Rust): manifest, blogroll, Typst, CV PDFs,
   MathML fix-up, the editor, the drafts gate and a local server.

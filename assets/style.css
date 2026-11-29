@@ -89,30 +89,44 @@ table { display: block; width: fit-content; max-width: 100%; overflow-x: auto; b
 td, th { padding: 0.35em 0.7em; border-bottom: 1px solid var(--rule); }
 th { font: 700 var(--step--1)/1.4 var(--sans); text-align: left; border-bottom-color: var(--fg); }
 
-/* Site header: logo and name, the sections, search. The current section is underlined. */
+/* Site header: the sections and search, then the logo, which links home. The
+   current section is underlined. */
 .site-header {
   display: flex; justify-content: space-between; align-items: center; gap: var(--space-3);
   padding-top: var(--space-5); padding-bottom: var(--space-3); border-bottom: 1px solid var(--rule);
   font-family: var(--sans);
 }
-.site-title { display: inline-flex; align-items: center; gap: 0.55em; font-weight: 700; font-size: var(--step-1); letter-spacing: -0.015em; color: var(--fg); text-decoration: none; }
-/* The logo (lib/base.typ), a bar's height below the cap height so it sits on the x-height. */
-.site-title .logo { flex: none; width: 2.6em; height: auto; fill: currentColor; margin-top: 0.08em; transition: fill 160ms; }
+/* The logo (lib/logo.typ), alone in its link; the padding makes it easier to
+   hit. Its shape in units of --logo-u, as in lib/logo.typ: the scroll mark
+   (mark.js) reads these too, so the mark that takes over from the logo is the
+   same size and shape. --logo-len is its length in all. */
+:root {
+  --logo-u: 10.5px; --logo-dash: 1.65; --logo-thick: 0.4; --logo-dot: 0.52; --logo-gap: 0.5;
+  --logo-len: calc((2 * var(--logo-dash) + 4 * var(--logo-dot) + 5 * var(--logo-gap)) * var(--logo-u));
+}
+@media (max-width: 600px) { :root { --logo-u: 8.4px; } }
+.site-title { display: inline-flex; align-items: center; padding: 0.75rem 0; color: var(--fg); }
+.site-title .logo { flex: none; width: var(--logo-len); height: auto; overflow: visible; fill: currentColor; transition: fill 160ms; }
 .site-title:hover .logo { fill: var(--accent); }
 .site-header nav { display: flex; align-items: center; gap: var(--space-4); font-size: 0.95rem; }
 .site-header nav a { color: var(--muted); text-decoration: none; padding: var(--space-1) 0; box-shadow: inset 0 -2px 0 transparent; transition: color 120ms, box-shadow 160ms var(--ease); }
 .site-header nav a:hover { color: var(--fg); }
 .site-header nav a[aria-current] { color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
 
-/* Site footer: the pages under About, RSS, and the editor link. */
+/* Site footer: the copyright, the pages under About, RSS and the editor link,
+   then the logo on the right, which the scroll mark comes to rest on. One row
+   (the links wrap among themselves), so the logo has its row to itself. */
 .site-footer {
-  display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2) var(--space-4);
+  display: flex; align-items: center; gap: var(--space-2) var(--space-4);
   color: var(--muted); font: var(--step--1)/1.5 var(--sans);
   padding-top: var(--space-3); padding-bottom: var(--space-6); border-top: 1px solid var(--rule);
 }
 .site-footer nav { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+@media (max-width: 600px) { .site-footer { column-gap: var(--space-3); } }
+.site-footer > span { white-space: nowrap; }
 .site-footer a { color: var(--muted); text-decoration: none; }
 .site-footer a:hover { color: var(--fg); }
+.site-footer .logo { flex: none; margin-left: auto; width: var(--logo-len); height: auto; overflow: visible; fill: var(--fg); }
 
 /* Page head (lib/base.typ): trail, heading, meta line. The same on every page. */
 .page-head { margin: var(--space-6) 0 var(--space-5); }
@@ -340,10 +354,9 @@ html.editing .edit-tab { opacity: 0; pointer-events: none; }
 @media (max-width: 600px) {
   .search-open kbd, .search-open .search-label { display: none; }
   .search-open { padding: 0.4em; }
-  /* Phones: name and search on the first row, the sections on the second. */
+  /* Phones: search and the logo on the first row, the sections on the second. */
   .site-header { flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding-top: var(--space-3); padding-bottom: 0; }
   .site-header nav { display: contents; }
-  .site-title { flex: 1; }
   .site-header::after { content: ""; flex-basis: 100%; order: 2; }
   .site-header nav a { order: 3; padding-bottom: var(--space-2); }
   .search-dialog { margin-top: 1rem; max-height: calc(100% - 2rem); }
@@ -369,16 +382,18 @@ html.editing .edit-tab { opacity: 0; pointer-events: none; }
 .cv[lang="fr"], .cv-pdf[lang="fr"], body:has(#cv-fr:checked) :is(.cv, .cv-pdf)[lang="en"] { display: none; }
 body:has(#cv-fr:checked) .cv[lang="fr"] { display: block; }
 body:has(#cv-fr:checked) .cv-pdf[lang="fr"] { display: inline-flex; }
-.cv-photo { float: right; width: 84px; height: 112px; object-fit: cover; border-radius: var(--radius); margin: 0 0 var(--space-3) var(--space-4); }
+/* The photo (`aside` in base.typ) floats beside the head, from the trail down,
+   and the head grows to hold it. The same size at every width. */
+.cv-photo { float: right; width: 120px; height: 160px; object-fit: cover; border-radius: var(--radius); margin: 0 0 var(--space-3) var(--space-3); }
+@media (max-width: 1099.98px) { .page-head:has(.cv-photo) { display: flow-root; } }
 /* Wide screens: the photo hangs in the margin, which is only as wide as the
    photo, so the column and the photo are centred together (see sidenotes). */
 @media (min-width: 1100px) {
   body:has(main .cv-photo) { --sn-w: 120px; }
-  .cv-photo { width: var(--sn-w); height: 160px; margin: 0 calc(-1 * (var(--sn-w) + var(--sn-gap))) 0 0; }
+  .cv-photo { margin: 0 calc(-1 * (var(--sn-w) + var(--sn-gap))) 0 0; }
 }
 .cv-contact { color: var(--muted); font: var(--step--1)/1.6 var(--sans); }
-/* flow-root: on phones the rule stops short of the floated photo. */
-.cv > h2 { display: flow-root; margin: var(--space-5) 0 var(--space-3); padding-top: var(--space-2); border-top: 2px solid var(--fg); }
+.cv > h2 { margin: var(--space-5) 0 var(--space-3); padding-top: var(--space-2); border-top: 2px solid var(--fg); }
 .cv > h2:first-of-type { margin-top: 0; }
 .cv-list { list-style: none; padding: 0; margin: 0; }
 .cv-entry { display: grid; grid-template-columns: 8.5rem 1fr; gap: 0 var(--space-3); margin: 0 0 var(--space-4); }
@@ -388,7 +403,6 @@ body:has(#cv-fr:checked) .cv-pdf[lang="fr"] { display: inline-flex; }
 .cv-where { color: var(--muted); font-size: var(--step--1); font-style: italic; }
 @media (max-width: 600px) {
   .cv-entry { grid-template-columns: 1fr; }
-  .cv-photo { width: 72px; height: 96px; }
 }
 @media print {
   .site-header, .site-footer, .page-actions, .crumbs { display: none; }
@@ -400,22 +414,30 @@ body:has(#cv-fr:checked) .cv-pdf[lang="fr"] { display: inline-flex; }
 .feed-source { color: var(--muted); font-size: var(--step--1); margin-left: 0.5em; white-space: nowrap; }
 .feed-source::before { content: "· "; }
 
-/* Scroll mark (assets/mark.js): the logo runs round the edge of the window as
-   the page scrolls and leaves a hairline behind it. --u is the logo's unit
-   (a bar is u long), --inset its distance from the edge. */
+/* Scroll mark (assets/mark.js): the logo runs from the header logo along the
+   edge of the window to the footer logo as the page scrolls. --u is the logo's
+   unit (--logo-u), --inset its distance from the edge. The dashes and the dots
+   are two strokes, as the dots are thicker than the dashes. */
 .scroll-mark {
-  --u: 10px; --inset: 7px; --corner: 16px;
+  --u: var(--logo-u); --inset: 7px; --corner: 16px;
   position: fixed; inset: 0; width: 100%; height: 100%; z-index: 30;
   pointer-events: none; overflow: visible;
-  /* Hidden while the header logo is in sight (mark.js adds .shown). */
-  opacity: 0; transition: opacity 300ms var(--ease);
+  /* Hidden until the header logo reaches the top edge (mark.js adds .shown).
+     No fade: it takes the logo's place, so it has to be there at once. */
+  opacity: 0;
 }
 .scroll-mark.shown { opacity: 1; }
-.scroll-mark path { fill: none; }
-.scroll-mark .mark, .scroll-mark .halo { stroke: var(--fg); stroke-width: calc(0.4 * var(--u)); stroke-linecap: round; }
-.scroll-mark .halo { stroke: var(--bg); stroke-width: calc(0.4 * var(--u) + 4px); }
-.scroll-mark .trail { stroke: var(--accent); stroke-width: 1.5px; opacity: 0.55; }
+.scroll-mark path { fill: none; stroke: var(--fg); stroke-linecap: round; }
+.scroll-mark .dashes { stroke-width: calc(var(--logo-thick) * var(--u)); }
+.scroll-mark .dots { stroke-width: calc(var(--logo-dot) * var(--u)); }
+/* The halo: the same, wider, in the page colour, under the mark. */
+.scroll-mark .halo { stroke: var(--bg); }
+.scroll-mark .halo.dashes { stroke-width: calc(var(--logo-thick) * var(--u) + 4px); }
+.scroll-mark .halo.dots { stroke-width: calc(var(--logo-dot) * var(--u) + 4px); }
+/* While the mark is out, it stands in for the header and footer logos. */
+html.mark-on:not(.editing) :is(.site-title, .site-footer) .logo { visibility: hidden; }
 @media (max-width: 600px) { .lede { font-size: 1.05rem; } }
-@media (max-width: 600px) { .scroll-mark { --u: 8px; --inset: 5px; --corner: 14px; } }
+/* Phones: a tight U-turn into the footer logo (--turn: its largest radius). */
+@media (max-width: 600px) { .scroll-mark { --inset: 5px; --corner: 14px; --turn: 12px; } }
 html.editing .scroll-mark { display: none; }
 @media print, (prefers-reduced-motion: reduce) { .scroll-mark { display: none; } }

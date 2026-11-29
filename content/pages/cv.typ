@@ -36,6 +36,15 @@
       html.a(class: "button cv-pdf", lang: lang, href: pdf-url(lang), download: "", title: cv-data(lang).labels.pdf, { download-icon; [PDF] })
     }
   },
+  // The headshot, beside the head: in the right margin on wide screens, and
+  // on narrower ones in the head, with the name, meta line and buttons beside
+  // it.
+  aside: {
+    let c = cv-data("en")
+    if "photo" in c.public {
+      html.img(class: "cv-photo", src: c.contact.photo, alt: c.contact.name, width: 96, height: 128)
+    }
+  },
 )
 
 #let months = (
@@ -90,15 +99,6 @@
     html.h2(l.hobbies)
     html.p(c.hobbies)
   })
-}
-
-// The headshot sits beside the CV: in the right margin on wide screens,
-// floated beside the first section on narrow ones.
-#{
-  let c = cv-data("en")
-  if "photo" in c.public {
-    html.img(class: "cv-photo", src: c.contact.photo, alt: c.contact.name, width: 96, height: 128)
-  }
 }
 
 #for lang in langs { one-cv(lang) }
