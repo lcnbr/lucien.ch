@@ -42,16 +42,18 @@ DC = "{http://purl.org/dc/elements/1.1/}"
 TAG = re.compile(r"<[^>]+>")
 
 
-def read_list(path: Path = LIST) -> list[str]:
-    """Feed URLs, one per line; `#` starts a comment."""
+def read_list(path: Path = LIST) -> list[tuple[str, str | None]]:
+    """Feeds, one per line: the URL, then the name to show for the blog
+    (None: use the feed's title). `#` starts a comment line."""
     if not path.exists():
         return []
-    urls = []
+    feeds = []
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line and not line.startswith("#"):
-            urls.append(line.split()[0])  # anything after the URL is a comment
-    return urls
+            url, *name = line.split()
+            feeds.append((url, " ".join(name) or None))
+    return feeds
 
 
 def text(el: ET.Element | None) -> str:
@@ -138,15 +140,19 @@ def fetch(url: str) -> bytes:
     return data
 
 
-def load(url: str) -> dict | None:
+def load(feed: tuple[str, str | None]) -> dict | None:
+    url, name = feed
     try:
-        return parse_feed(fetch(url), url)
+        b = parse_feed(fetch(url), url)
+        if name:
+            b["title"] = name
+        return b
     except Exception as e:  # noqa: BLE001 - any failure just skips this feed
         print(f"blogroll: skipped {url}: {e}", file=sys.stderr)
         return None
 
 
-def build(urls: list[str]) -> dict:
+def build(urls: list[tuple[str, str | None]]) -> dict:
     with ThreadPoolExecutor(max_workers=16) as pool:
         blogs = [b for b in pool.map(load, urls) if b]
     posts = [
