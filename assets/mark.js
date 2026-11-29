@@ -128,11 +128,11 @@
 
   function update() {
     if (!shape) return;
-    // Progress counts from where the mark sets out to the bottom of the page.
-    // With little left to scroll by then, it would race along the edge, so it
-    // stays hidden and the logos stay where they are.
+    // Progress counts from where the mark sets out to the bottom of the page,
+    // on every page that scrolls past the header logo; on a short one it
+    // covers the way quickly.
     const room = root.scrollHeight - innerHeight - start;
-    const out = scrollY > start && room > innerHeight / 4;
+    const out = scrollY > start && room > 0;
     svg.classList.toggle("shown", out);
     root.classList.toggle("mark-on", out);
     const q = Math.min(Math.max(0, scrollY - start), Math.max(0, room));
