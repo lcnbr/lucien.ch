@@ -524,12 +524,17 @@ function siteHref(p) {
   return u.href;
 }
 
-// Slug and URL of a content file, as the site build names them.
+// Slug and URL of a content file, as the site build names them
+// (tools/site/src/manifest.rs). content/index.typ is the home page, and
+// index.typ in posts/ and garden/ the blog's and the garden's front pages.
 // Research: index.typ is /research/, a thesis is a folder whose index.typ is
 // /research/<thesis>/ (slug "<thesis>"), and its chapter <stem>.typ is
 // /research/<thesis>/<stem>/ (slug "<thesis>-<stem>").
 function place(path) {
   let m;
+  if (path === "content/index.typ") return { slug: "home", url: "/" };
+  if (path === "content/posts/index.typ") return { slug: "blog", url: "/blog/" };
+  if (path === "content/garden/index.typ") return { slug: "garden", url: "/garden/" };
   if ((m = path.match(/^content\/posts\/\d{4}-\d{2}-\d{2}-([^/]+)\.typ$/))) return { slug: m[1], url: `/blog/${m[1]}/` };
   if ((m = path.match(/^content\/garden\/([^/]+)\.typ$/))) return { slug: m[1], url: `/garden/${m[1]}/` };
   if ((m = path.match(/^content\/pages\/([^/]+)\.typ$/))) return { slug: m[1], url: `/${m[1]}/` };

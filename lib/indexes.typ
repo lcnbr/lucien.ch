@@ -1,6 +1,16 @@
-// Generated pages: home, blog index, garden index, tag pages, RSS, graph data.
+// Listing pages and generated files: home, blog index, garden index,
+// blogroll, tag pages, RSS, graph data.
+//
+// The home, blog, garden and blogroll pages are templates for content files
+// (content/index.typ, content/posts/index.typ, content/garden/index.typ,
+// content/pages/blogroll.typ), so they can be edited in the browser like any
+// page: the opening text (`lede`) and anything below it are written there,
+// and the lists are generated here. The editor's preview compiles one page,
+// so it has no other pages to list; a line says what is listed there on the
+// site. Tag pages have no text of their own and are generated in site.typ.
 #import "base.typ": shell
 #import "config.typ": site
+#import "state.typ": preview
 #import "util.typ": parse-date, fmt-date, iso-date
 #import "links.typ": all-edges
 
@@ -36,24 +46,36 @@
   if href != none { html.a(href: href, more) }
 })
 
-#let home() = context shell(kind: "home", path: "/", {
-  // The site description, set large, is the home page's heading.
-  html.h1(class: "lede", site.description)
+// A list of pages, or in the editor's preview (where there are none) a line
+// saying what goes there.
+#let listing(items, what) = {
+  if items.len() > 0 { html.ul(class: "list", items.join()) }
+  else if preview { html.p(class: "meta", [#what listed here on the site.]) }
+}
+
+// content/index.typ. `lede`, set large, is the home page's heading.
+#let home(lede: site.description, body) = context shell(kind: "home", path: "/", {
+  html.h1(class: "lede", lede)
+  body
   section-head("Recent posts", href: "/blog/", more: "All posts →")
-  html.ul(class: "list", posts().slice(0, calc.min(5, posts().len())).map(post-item).join())
+  listing(posts().slice(0, calc.min(5, posts().len())).map(post-item), [The five newest posts are])
   section-head("Recently tended in the garden", href: "/garden/", more: "The garden →")
-  html.ul(class: "list", notes().slice(0, calc.min(5, notes().len())).map(note-item).join())
+  listing(notes().slice(0, calc.min(5, notes().len())).map(note-item), [The five notes changed last are])
 })
 
-#let blog-index() = context shell(title: "Blog", heading: [Blog], kind: "index", path: "/blog/", {
-  html.p(class: "lede", [Longer pieces, newest first.])
-  html.ul(class: "list", posts().map(post-item).join())
+// content/posts/index.typ.
+#let blog-index(lede: none, body) = context shell(title: "Blog", heading: [Blog], kind: "index", path: "/blog/", {
+  if lede != none { html.p(class: "lede", lede) }
+  body
+  listing(posts().map(post-item), [All posts, newest first, are])
 })
 
-#let garden-index() = context shell(title: "Garden", heading: [Garden], kind: "index", path: "/garden/", {
-  html.p(class: "lede", [Evergreen notes, linked to each other. Seedlings are rough, budding notes are taking shape, evergreen notes are stable.])
+// content/garden/index.typ.
+#let garden-index(lede: none, body) = context shell(title: "Garden", heading: [Garden], kind: "index", path: "/garden/", {
+  if lede != none { html.p(class: "lede", lede) }
+  body
   html.elem("div", attrs: (class: "garden-graph"))
-  html.ul(class: "list", notes().map(note-item).join())
+  listing(notes().map(note-item), [All notes are])
 })
 
 #let all-tags() = metas().map(m => m.at("tags", default: ())).flatten().dedup().sorted()
@@ -64,14 +86,20 @@
   html.ul(class: "list", ms.map(m => if m.kind == "post" { post-item(m) } else if m.kind == "note" { note-item(m) } else { html.li(link(label(m.slug), m.title)) }).join())
 })
 
-// Blogroll: the newest posts of the blogs in blogroll.txt, fetched at build
-// time (tools/site/src/blogroll.rs) into build/blogroll.json. One line per post:
-// short date, title, blog; grouped by month.
-#let blogroll-page(data) = shell(title: "Blogroll", heading: [Blogroll], description: "Recent posts from blogs I read.", kind: "index", path: "/blogroll/",
+// content/pages/blogroll.typ. The newest posts of the blogs in blogroll.txt,
+// fetched at build time (tools/site/src/blogroll.rs) into
+// build/blogroll.json. One line per post: short date, title, blog; grouped
+// by month.
+#let blogroll-page(lede: none, body) = {
+  let data = if preview { (fetched: none, posts: (), blogs: ()) } else { json("/build/blogroll.json") }
+  shell(title: "Blogroll", heading: [Blogroll], description: "Recent posts from blogs I read.", kind: "index", path: "/blogroll/",
   meta: if data.fetched != none [Updated daily · last fetched #fmt-date(parse-date(data.fetched))] else [Updated daily],
 {
-  html.p(class: "lede", [Recent posts from blogs I read, newest first.])
-  if data.posts.len() == 0 {
+  if lede != none { html.p(class: "lede", lede) }
+  body
+  if preview {
+    html.p(class: "meta", [The newest posts of the blogs in blogroll.txt are listed here on the site.])
+  } else if data.posts.len() == 0 {
     html.p(class: "meta", [No posts fetched in this build.])
   } else {
     let months = ()
@@ -100,6 +128,7 @@
     })).join())
   }
 })
+}
 
 // --- feeds and data ---------------------------------------------------------
 

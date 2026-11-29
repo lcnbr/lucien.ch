@@ -3,11 +3,14 @@
 //   cargo site build                  (writes build/manifest.json, then compiles)
 //   typst compile --features html,bundle --format bundle site.typ dist
 #import "lib/state.typ": current
-#import "lib/indexes.typ": home, blog-index, garden-index, tag-page, all-tags, blogroll-page, rss, graph-data
+#import "lib/indexes.typ": tag-page, all-tags, rss, graph-data
 
 #let manifest = json("build/manifest.json")
 
-// Content pages, each labelled with its slug so #link(<slug>) and #n(<slug>) work.
+// Content pages, each labelled with its slug so #link(<slug>) and #n(<slug>)
+// work. They include the home page (<home>), the blog and garden indexes
+// (<blog>, <garden>) and the blogroll (<blogroll>), whose lists are generated
+// by their templates (lib/indexes.typ).
 #for entry in manifest.pages {
   [#document(entry.out, {
     current.update(entry)
@@ -21,14 +24,10 @@
   }) #label(entry.slug)]
 }
 
-// Generated pages.
-#document("index.html", home()) <home>
-#document("blog/index.html", blog-index()) <blog>
-#document("garden/index.html", garden-index()) <garden>
-#document("blogroll/index.html", blogroll-page(json("build/blogroll.json"))) <blogroll>
-
+// Generated pages: one per tag. They have no source file, so they are on no
+// page (`current`), and get no Edit link.
 #context for tag in all-tags() {
-  document("tags/" + tag + "/index.html", tag-page(tag))
+  document("tags/" + tag + "/index.html", { current.update(none); tag-page(tag) })
 }
 
 #context asset("feed.xml", rss())

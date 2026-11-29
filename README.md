@@ -30,7 +30,9 @@ applies a small MathML fix-up (see below).
 
 | Kind | File | URL |
 | --- | --- | --- |
+| Home page | `content/index.typ` (the lists are generated, see `lib/indexes.typ`) | `/` |
 | Blog post | `content/posts/YYYY-MM-DD-slug.typ` | `/blog/slug/` |
+| Blog and garden front pages | `content/posts/index.typ`, `content/garden/index.typ` | `/blog/`, `/garden/` |
 | Garden note | `content/garden/slug.typ` | `/garden/slug/` |
 | Page | `content/pages/slug.typ` | `/slug/` |
 | Thesis chapter | `content/research/<thesis>/slug.typ` (landing: `index.typ`; see `lib/thesis.typ`) | `/research/<thesis>/slug/` |
