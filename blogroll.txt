@@ -1,9 +1,12 @@
 # Blogroll: feeds listed on /blogroll/, fetched at build time (tools/site/src/blogroll.rs).
-# One RSS or Atom feed URL per line; text after the URL and lines starting
-# with # are comments. A feed that fails to load is skipped, not fatal.
+# One RSS or Atom feed URL per line, then the name to show for the blog; without
+# one, the feed's own title is shown, which may not be a name (Terence Tao's
+# blog is called "What's new"). Lines starting with # are comments. A feed
+# that fails to load is skipped, not fatal.
 #
-# Placeholders, replace with the blogs you read:
-https://matklad.github.io/feed.xml        matklad
-https://jvns.ca/atom.xml                  Julia Evans
-https://terrytao.wordpress.com/feed/      Terence Tao
-https://simonwillison.net/atom/everything/ Simon Willison
+https://matklad.github.io/feed.xml            matklad
+https://jvns.ca/atom.xml                      Julia Evans
+https://lucumr.pocoo.org/feed.atom            Armin Ronacher
+https://terrytao.wordpress.com/feed/          Terence Tao
+https://johncarlosbaez.wordpress.com/feed/    John Baez
+https://profmattstrassler.com/feed/           Matt Strassler

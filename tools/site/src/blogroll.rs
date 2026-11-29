@@ -54,14 +54,27 @@ struct Blog {
     posts: Vec<Post>,
 }
 
-/// Feed URLs, one per line; `#` starts a comment, and so does anything after the URL.
-fn read_list(path: &Path) -> Vec<String> {
-    let Ok(text) = fs::read_to_string(path) else { return Vec::new() };
+/// A feed from blogroll.txt: its URL and the name to show for the blog, if
+/// the line gives one (else the feed's own title is shown).
+type Feed = (String, Option<String>);
+
+/// One feed per line: the URL, then optionally the blog's name. `#` starts a
+/// comment line.
+fn parse_list(text: &str) -> Vec<Feed> {
     text.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .filter_map(|l| l.split_whitespace().next().map(String::from))
+        .filter_map(|l| {
+            let mut words = l.split_whitespace();
+            let url = words.next()?.to_string();
+            let name = words.collect::<Vec<_>>().join(" ");
+            Some((url, (!name.is_empty()).then_some(name)))
+        })
         .collect()
+}
+
+fn read_list(path: &Path) -> Vec<Feed> {
+    fs::read_to_string(path).map(|t| parse_list(&t)).unwrap_or_default()
 }
 
 /// The feed as text, in the encoding its BOM gives, else the one its XML
@@ -269,7 +282,7 @@ fn post_json(p: &Post) -> Value {
     json!({"title": p.title, "url": p.url, "date": p.date})
 }
 
-fn build(urls: &[String]) -> Value {
+fn build(urls: &[Feed]) -> Value {
     let agent = ureq::AgentBuilder::new().timeout(TIMEOUT).user_agent(USER_AGENT).build();
     // Fetch in parallel, keeping the list's order.
     let next = AtomicUsize::new(0);
@@ -279,8 +292,13 @@ fn build(urls: &[String]) -> Value {
         for _ in 0..WORKERS.min(urls.len()) {
             s.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some(url) = urls.get(i) else { break };
-                let b = load(&agent, url);
+                let Some((url, name)) = urls.get(i) else { break };
+                let b = load(&agent, url).map(|mut b| {
+                    if let Some(name) = name {
+                        b.title = name.clone();
+                    }
+                    b
+                });
                 results.lock().unwrap()[i] = b;
             });
         }
@@ -356,6 +374,18 @@ mod tests {
         assert_eq!(b.posts.len(), 1);
         assert_eq!(b.posts[0].url, "https://example.org/a");
         assert_eq!(b.posts[0].date, "2026-02-03");
+    }
+
+    #[test]
+    fn list_names() {
+        let list = "# comment\n\nhttps://a.example/feed  Terence  Tao \nhttps://b.example/atom.xml\n";
+        assert_eq!(
+            parse_list(list),
+            [
+                ("https://a.example/feed".into(), Some("Terence Tao".into())),
+                ("https://b.example/atom.xml".into(), None)
+            ]
+        );
     }
 
     #[test]
