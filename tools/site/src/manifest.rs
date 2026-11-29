@@ -234,6 +234,32 @@ fn research_place(rel: &Path) -> (String, String) {
     }
 }
 
+/// Slug, URL base (no slashes; empty for the home page) and, for a post, the
+/// date of a content file, from its section and its path in that section's
+/// folder. content/index.typ is the home page (slug "home"), and index.typ in
+/// posts/ and garden/ is the blog's or the garden's front page (slug "blog",
+/// "garden"); their lists are generated (lib/indexes.typ).
+fn place(section: &str, rel: &Path) -> Result<(String, String, Option<String>)> {
+    let stem = rel.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    Ok(match (section, stem.as_str()) {
+        ("home", _) => ("home".into(), String::new(), None),
+        ("posts", "index") => ("blog".into(), "blog".into(), None),
+        ("garden", "index") => ("garden".into(), "garden".into(), None),
+        ("posts", _) => {
+            let Some(c) = DATED.captures(&stem) else {
+                bail!("post {} must be named YYYY-MM-DD-slug.typ", rel.display());
+            };
+            (c[2].to_string(), format!("blog/{}", &c[2]), Some(c[1].to_string()))
+        }
+        ("garden", _) => (stem.clone(), format!("garden/{stem}"), None),
+        ("pages", _) => (stem.clone(), stem, None),
+        _ => {
+            let (slug, base) = research_place(rel);
+            (slug, base, None)
+        }
+    })
+}
+
 impl Manifest {
     pub fn collect(root: &Path, include_drafts: bool) -> Result<Self> {
         let content = root.join("content");
@@ -242,6 +268,11 @@ impl Manifest {
         let mut hidden: Vec<String> = Vec::new();
         let mut seen: HashMap<String, PathBuf> = HashMap::new();
 
+        // The home page, then each section's files.
+        let mut sources: Vec<(&'static str, PathBuf, PathBuf)> = Vec::new();
+        if content.join("index.typ").is_file() {
+            sources.push(("home", content.clone(), content.join("index.typ")));
+        }
         for section in ["posts", "garden", "pages", "research"] {
             let dir = content.join(section);
             let files: Vec<PathBuf> = if section == "research" {
@@ -254,59 +285,51 @@ impl Manifest {
                 v.sort();
                 v
             };
-            for path in files.into_iter().filter(|p| p.extension().is_some_and(|e| e == "typ")) {
-                let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-                let mut slug = stem.clone();
-                let mut post_date = None;
-                if section == "posts" {
-                    let Some(c) = DATED.captures(&stem) else {
-                        bail!("post {} must be named YYYY-MM-DD-slug.typ", path.display());
-                    };
-                    post_date = Some(c[1].to_string());
-                    slug = c[2].to_string();
-                }
-                let base = match section {
-                    "posts" => format!("blog/{slug}"),
-                    "garden" => format!("garden/{slug}"),
-                    "pages" => slug.clone(),
-                    _ => {
-                        let (s, b) = research_place(path.strip_prefix(&dir)?);
-                        slug = s;
-                        b
-                    }
-                };
-                if !valid_slug(&slug) {
-                    bail!("{}: slug '{slug}' must be lowercase letters, digits and dashes", path.display());
-                }
-                if let Some(other) = seen.get(&slug) {
-                    bail!("slug '{slug}' used by both {} and {}", other.display(), path.display());
-                }
-                seen.insert(slug.clone(), path.clone());
-
-                let text = fs::read_to_string(&path)?;
-                let draft = is_draft(&text);
-                if draft && !include_drafts {
-                    for l in std::iter::once(slug.as_str()).chain(labels(&text)) {
-                        if !hidden.iter().any(|h| h == l) {
-                            hidden.push(l.to_string());
-                        }
-                    }
-                    continue;
-                }
-                let (created, updated) = git_dates(root, &path).unzip();
-                let fallback = || post_date.clone().unwrap_or_else(|| today.clone());
-                pages.push(Page {
-                    path: format!("/{}", util::rel(&path, root)),
-                    out: format!("{base}/index.html"),
-                    url: format!("/{base}/"),
-                    created: created.unwrap_or_else(fallback),
-                    updated: updated.unwrap_or_else(fallback),
-                    date: post_date,
-                    slug,
-                    section,
-                    draft,
-                });
+            sources.extend(
+                files
+                    .into_iter()
+                    .filter(|p| p.extension().is_some_and(|e| e == "typ"))
+                    .map(|p| (section, dir.clone(), p)),
+            );
+        }
+        for (section, dir, path) in sources {
+            let (slug, base, post_date) = place(section, path.strip_prefix(&dir)?)?;
+            if !valid_slug(&slug) {
+                bail!("{}: slug '{slug}' must be lowercase letters, digits and dashes", path.display());
             }
+            if let Some(other) = seen.get(&slug) {
+                bail!("slug '{slug}' used by both {} and {}", other.display(), path.display());
+            }
+            seen.insert(slug.clone(), path.clone());
+
+            let text = fs::read_to_string(&path)?;
+            let draft = is_draft(&text);
+            if draft && !include_drafts {
+                for l in std::iter::once(slug.as_str()).chain(labels(&text)) {
+                    if !hidden.iter().any(|h| h == l) {
+                        hidden.push(l.to_string());
+                    }
+                }
+                continue;
+            }
+            let (created, updated) = git_dates(root, &path).unzip();
+            let fallback = || post_date.clone().unwrap_or_else(|| today.clone());
+            let (out, url) = if base.is_empty() {
+                ("index.html".to_string(), "/".to_string())
+            } else {
+                (format!("{base}/index.html"), format!("/{base}/"))
+            };
+            pages.push(Page {
+                path: format!("/{}", util::rel(&path, root)),
+                out,
+                url,
+                created: created.unwrap_or_else(fallback),
+                updated: updated.unwrap_or_else(fallback),
+                date: post_date,
+                slug,
+                section,
+                draft,
+            });
         }
 
         let assets = util::files(&root.join("assets"))?
@@ -397,5 +420,18 @@ mod tests {
         assert_eq!(research_place(Path::new("index.typ")), ("research".into(), "research".into()));
         assert_eq!(research_place(Path::new("msc/index.typ")), ("msc".into(), "research/msc".into()));
         assert_eq!(research_place(Path::new("msc/intro.typ")), ("msc-intro".into(), "research/msc/intro".into()));
+    }
+
+    #[test]
+    fn places() {
+        let at = |section, rel| place(section, Path::new(rel)).unwrap();
+        assert_eq!(at("home", "index.typ"), ("home".into(), "".into(), None));
+        assert_eq!(at("posts", "index.typ"), ("blog".into(), "blog".into(), None));
+        assert_eq!(at("posts", "2026-11-27-math.typ"), ("math".into(), "blog/math".into(), Some("2026-11-27".into())));
+        assert_eq!(at("garden", "index.typ"), ("garden".into(), "garden".into(), None));
+        assert_eq!(at("garden", "berry-phase.typ"), ("berry-phase".into(), "garden/berry-phase".into(), None));
+        assert_eq!(at("pages", "blogroll.typ"), ("blogroll".into(), "blogroll".into(), None));
+        assert_eq!(at("research", "msc/intro.typ"), ("msc-intro".into(), "research/msc/intro".into(), None));
+        assert!(place("posts", Path::new("notes.typ")).is_err());
     }
 }

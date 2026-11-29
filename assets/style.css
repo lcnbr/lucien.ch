@@ -221,6 +221,8 @@ img.plate { max-width: 100%; height: auto; background: #fff; border-radius: var(
   box-shadow: 0 8px 28px rgb(0 0 0 / 0.14);
 }
 .hover-card > :first-child { margin-top: 0; }
+/* A list item on its own (a reference, a footnote) without its list's bullet. */
+.hover-card > div > li { list-style: none; }
 .hover-card > :last-child { margin-bottom: 0; }
 .hover-card .hover-title, .window .hover-title { font: 700 1.05rem/1.3 var(--sans); letter-spacing: -0.01em; margin-bottom: 0.25rem; }
 .hover-card .meta { margin-bottom: 0.5rem; }

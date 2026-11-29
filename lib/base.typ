@@ -60,6 +60,10 @@
   html.a(class: "site-title", href: "/", aria-label: site.title, logo())
 })
 
+// The source file of the page being emitted (its manifest entry, from
+// site.typ), as a path from the repository root; none for pages without one.
+#let source-of(entry) = if type(entry) == dictionary and "path" in entry { entry.path.trim("/", at: start) }
+
 // `title` is plain text for <title>; `heading` is the visible page heading
 // (content, so it may contain math). `kind` becomes a body class.
 //
@@ -112,7 +116,8 @@
       html.script(src: "/assets/hover.js", defer: true, "")
       html.script(src: "/assets/search.js", defer: true, "")
       html.script(src: "/assets/mark.js", defer: true, "")
-      if kind in ("post", "note", "page") { html.script(src: "/assets/edit.js", defer: true, "") }
+      // Every page with a source file can be edited (not the tag pages).
+      context if source-of(current.get()) != none { html.script(src: "/assets/edit.js", defer: true, "") }
     })
     html.body(class: kind, context {
       let path = if path != none { path } else {
@@ -150,13 +155,9 @@
         html.nav(aria-label: "More", {
           for m in site.more { html.a(href: m.href, m.label) }
           html.a(href: "/feed.xml", "RSS")
-          // Link each content page to its source in the browser editor.
-          if kind in ("post", "note", "page") {
-            let e = current.get()
-            if type(e) == dictionary and "path" in e {
-              html.a(class: "edit-link", href: "/edit/#" + e.path.trim("/", at: start), "Edit")
-            }
-          }
+          // Link each page to its source in the browser editor.
+          let source = source-of(current.get())
+          if source != none { html.a(class: "edit-link", href: "/edit/#" + source, "Edit") }
         })
         logo()
       })
