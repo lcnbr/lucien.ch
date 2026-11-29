@@ -1,4 +1,4 @@
-# Blogroll: feeds listed on /blogroll/, fetched at build time (scripts/blogroll.py).
+# Blogroll: feeds listed on /blogroll/, fetched at build time (tools/site/src/blogroll.rs).
 # One RSS or Atom feed URL per line, then the name to show for the blog; without
 # one, the feed's own title is shown, which may not be a name (Terence Tao's
 # blog is called "What's new"). Lines starting with # are comments. A feed
