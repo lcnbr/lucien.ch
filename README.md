@@ -80,9 +80,9 @@ as `--input`s to put them in a PDF you build yourself (see the top of
   home, blog, garden and tag pages, `feed.xml` and `garden/graph.json`.
 - `lib/` — templates (`base`, `post`, `note`, `page`, `indexes`) and helpers.
   Every page goes through `shell` in `lib/base.typ`: one header, one page head
-  (trail of links, heading, meta line) and one footer. The header has four
-  sections (Blog, Garden, Research, About); theses live under Research, CV and
-  Blogroll under About.
+  (trail of links, heading, meta line) and one footer. The header has three
+  sections (Blog, Garden, About); the theses, CV and Blogroll live under
+  About, which lists them.
   Both lists are in `lib/config.typ` (`nav`, `more`), so a new page is added
   there, not in the header code.
 - `assets/` — CSS, fonts, `graph.js` (the notes graph), `hover.js` (hover
