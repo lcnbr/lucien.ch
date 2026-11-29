@@ -4,8 +4,9 @@
 #import "util.typ": plain
 
 // `heading` replaces the title as the visible heading (the CV shows the name);
-// `actions` go beside the meta line (see `shell` in base.typ).
-#let page(title: none, summary: none, heading: auto, meta: none, actions: none, draft: false, body) = context {
+// `actions` go beside the meta line and `aside` beside the heading (see
+// `shell` in base.typ).
+#let page(title: none, summary: none, heading: auto, meta: none, actions: none, aside: none, draft: false, body) = context {
   check-draft(draft)
   let here = current.get()
   [#metadata((
@@ -17,7 +18,7 @@
     tags: (),
     draft: draft,
   )) <page-meta>]
-  shell(title: plain(title), description: summary, heading: if heading == auto { title } else { heading }, kind: "page", meta: meta, actions: actions, {
+  shell(title: plain(title), description: summary, heading: if heading == auto { title } else { heading }, kind: "page", meta: meta, actions: actions, aside: aside, {
     draft-banner(draft)
     html.elem("article", attrs: ("data-pagefind-body": ""), body)
   })

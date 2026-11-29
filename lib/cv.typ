@@ -227,6 +227,8 @@
 
 
 // ---------------------------------------------------------------------------
+#import "logo.typ": logo-shape, logo-parts
+
 // PDF layout (A4), after the original Typst CV. The site's faces: Atkinson
 // Hyperlegible (cv/fonts/) for headings and lists, Literata (fonts/) for the
 // running text.
@@ -235,11 +237,15 @@
 #let body-font = "Literata"
 #let size = 3mm
 
+// The logo (lib/logo.typ), dashes and dots centred on one line.
 #let pdf-logo(unit: 4mm) = box(baseline: -0.5 * unit, {
-  let bar = box(width: unit, height: 0.4 * unit, radius: 0.2 * unit, fill: black)
-  let dot = box(width: 0.4 * unit, height: 0.4 * unit, radius: 50%, fill: black)
-  let gap = h(0.6 * unit)
-  bar + gap + dot + gap + dot + gap + bar + gap + dot + gap + dot
+  let (parts, len) = logo-parts()
+  let shape(kind, w) = if kind == "dash" {
+    box(width: w * unit, height: logo-shape.thick * unit, radius: logo-shape.thick / 2 * unit, fill: black)
+  } else {
+    box(width: w * unit, height: w * unit, radius: 50%, fill: black)
+  }
+  grid(columns: parts.len(), column-gutter: logo-shape.gap * unit, align: horizon, ..parts.map(((kind, x, w)) => shape(kind, w)))
 })
 
 #let pdf-header(c) = {
