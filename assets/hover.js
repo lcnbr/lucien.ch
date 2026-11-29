@@ -1,10 +1,16 @@
 // Hover previews (MyST-style) and inline windows (Rookery-style). No dependencies.
 //
-// Hovering an internal link shows its target in a card: the element with the
-// link's #id (an equation, figure, footnote) or the opening of the linked
-// page. The card holds the target page's own HTML, so MathML and SVG
-// diagrams render as they do there. Garden links in notes also get a small
-// toggle that unfolds the target inline.
+// Hovering an internal link in the running text of a page shows its target in
+// a card: the element with the link's #id (an equation, figure, citation,
+// footnote) or the opening of the linked page. Navigation (header, footer,
+// trails, lists of pages, the pager, backlinks) gets no card. The card holds
+// the target page's own HTML, so MathML and SVG diagrams render as they do
+// there. Garden links in notes also get a small toggle that unfolds the
+// target inline.
+//
+// Touch screens have no hover: a tap on a link to another page just follows
+// it. Only a reference to something on the same page shows the card on the
+// first tap, as jumping there would lose your place; a second tap jumps.
 (function () {
   const pages = new Map(); // url without hash -> Promise<Document>
   const MAX_DEPTH = 3;
@@ -22,6 +28,11 @@
   };
   const pageKey = u => { const x = new URL(u, location.href); x.hash = ""; return x.href; };
   const samePage = u => pageKey(u) === pageKey(location.href);
+  // Links in running text: in the article, but not in its navigation (lists
+  // of pages, the pager) or the reference list's links back to citations.
+  const prose = a => !!a.closest("main article")
+    && !a.closest("nav, .list, .pager, [role=doc-bibliography], [role=doc-endnotes], [role=doc-backlink], .window-open");
+  const previewable = a => internal(a) && prose(a);
 
   function load(url) {
     const key = pageKey(url);
@@ -77,10 +88,12 @@
 
   // ---- popover card ----------------------------------------------------------
   function place(a) {
-    const r = a.getBoundingClientRect(), w = Math.min(448, window.innerWidth - 16);
+    // The page's width without a scrollbar, so the card never reaches under one.
+    const vw = document.documentElement.clientWidth;
+    const r = a.getBoundingClientRect(), w = Math.min(448, vw - 16);
     card.style.width = w + "px";
     let x = r.left + window.scrollX, y = r.bottom + window.scrollY + 6;
-    x = Math.max(8 + window.scrollX, Math.min(x, window.scrollX + window.innerWidth - w - 8));
+    x = Math.max(8 + window.scrollX, Math.min(x, window.scrollX + vw - w - 8));
     card.style.left = x + "px"; card.style.top = y + "px";
     const cr = card.getBoundingClientRect(); // flip above if it would leave the screen
     if (cr.bottom > window.innerHeight - 8 && r.top > cr.height + 12) card.style.top = (r.top + window.scrollY - cr.height - 6) + "px";
@@ -102,20 +115,26 @@
 
   document.addEventListener("pointerdown", e => { lastPointer = e.pointerType; }, true);
   document.addEventListener("mouseover", e => {
-    const a = e.target.closest("a"); if (!a || !internal(a) || lastPointer === "touch") return;
+    const a = e.target.closest("a"); if (!a || !previewable(a) || lastPointer === "touch") return;
     clearTimeout(hideTimer); clearTimeout(showTimer);
     showTimer = setTimeout(() => show(a), 300);
   });
   document.addEventListener("mouseout", e => {
-    const a = e.target.closest("a"); if (!a || !internal(a)) return;
+    const a = e.target.closest("a"); if (!a || !previewable(a)) return;
     clearTimeout(showTimer); hideTimer = setTimeout(hide, 250);
   });
-  document.addEventListener("focusin", e => { const a = e.target.closest("a"); if (a && internal(a)) show(a); });
+  // Keyboard focus only: a click or tap that focuses a link isn't a request
+  // for its preview.
+  document.addEventListener("focusin", e => {
+    const a = e.target.closest("a");
+    if (a && previewable(a) && a.matches(":focus-visible")) show(a);
+  });
   document.addEventListener("keydown", e => { if (e.key === "Escape") hide(); });
-  // Touch: the first tap previews, a second tap on the same link follows it.
+  // Touch: a reference to something on this page previews on the first tap
+  // and jumps on the second. Links to other pages are left alone.
   document.addEventListener("click", e => {
     const a = e.target.closest("a");
-    if (!a || lastPointer !== "touch" || !internal(a) || owner === a) return;
+    if (!a || lastPointer !== "touch" || !previewable(a) || !samePage(a.href) || owner === a) return;
     e.preventDefault(); show(a);
   });
   document.addEventListener("click", e => { if (card && !e.target.closest(".hover-card, a")) hide(); });
