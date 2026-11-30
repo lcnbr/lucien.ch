@@ -134,7 +134,10 @@
             if cs.len() > 0 {
               html.nav(class: "crumbs", aria-label: "Breadcrumb", cs.map(c => html.a(href: c.href, c.label)).join(html.span(class: "sep", aria-hidden: true, "/")))
             }
-            html.h1(heading)
+            // Some archived notes contain only a title. Include it in search.
+            if path != none and path.starts-with("/notes/") {
+              html.elem("h1", attrs: ("data-pagefind-body": ""), heading)
+            } else { html.h1(heading) }
             // `actions` (buttons such as the CV's language switch) sit at
             // the end of the meta line, and wrap below it on phones.
             if actions != none {

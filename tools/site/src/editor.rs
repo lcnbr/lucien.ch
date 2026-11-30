@@ -161,11 +161,16 @@ fn vendor_tinymist(dest: &Path) -> Result<()> {
 /// are left out of the public build.
 fn snapshot(root: &Path, include_drafts: bool) -> Result<Map<String, Value>> {
     let skip = if include_drafts { Vec::new() } else { manifest::draft_paths(root)? };
+    // The editor's "Figures for this page" folder belongs to the page too.
+    let private_folders: Vec<_> = skip.iter()
+        .filter_map(|p| p.strip_prefix("content/")?.strip_suffix(".typ"))
+        .map(|stem| format!("data/{stem}/"))
+        .collect();
     let mut files = Map::new();
     for d in ["content", "lib", "data"] {
         for f in util::files(&root.join(d))? {
             let rel = util::rel(&f, root);
-            if skip.contains(&rel) {
+            if skip.contains(&rel) || private_folders.iter().any(|folder| rel.starts_with(folder)) {
                 continue;
             }
             let bytes = fs::read(&f)?;
@@ -181,11 +186,13 @@ fn snapshot(root: &Path, include_drafts: bool) -> Result<Map<String, Value>> {
 
 /// Mirror the Typst packages this build used, so the editor works offline
 /// from the registry and with exactly the same versions. Returns how many.
-fn mirror_packages(packages: &Path) -> Result<usize> {
-    let cache = typst_package_cache();
+fn mirror_packages(packages: &Path, local_packages: &Path) -> Result<usize> {
     fs::create_dir_all(packages)?;
-    let mut n = 0;
-    for ns in util::dirs(&cache)? {
+    // Mirror project packages last so the browser resolves the same pinned
+    // sources as the CLI's --package-path, even with a warm registry cache.
+    let mut namespaces = util::dirs(&typst_package_cache())?;
+    namespaces.extend(util::dirs(local_packages)?);
+    for ns in namespaces {
         for name in util::dirs(&ns)? {
             for version_dir in util::dirs(&name)? {
                 let file = |p: &Path| p.file_name().unwrap().to_string_lossy().into_owned();
@@ -201,7 +208,6 @@ fn mirror_packages(packages: &Path) -> Result<usize> {
                     }
                 }
                 tar.into_inner()?.finish()?;
-                n += 1;
             }
         }
     }
@@ -212,7 +218,7 @@ fn mirror_packages(packages: &Path) -> Result<usize> {
         .collect();
     index.sort();
     util::write_json(&packages.join("index.json"), &json!(index), 0)?;
-    Ok(n)
+    Ok(index.len())
 }
 
 pub fn build(root: &Path, dist: &Path, include_drafts: bool) -> Result<()> {
@@ -285,7 +291,7 @@ pub fn build(root: &Path, dist: &Path, include_drafts: bool) -> Result<()> {
         0,
     )?;
 
-    let n = mirror_packages(&vendor.join("packages"))?;
+    let n = mirror_packages(&vendor.join("packages"), &root.join("vendor/typst/packages"))?;
     println!("editor: built dist/edit/ with {n} mirrored Typst packages");
     Ok(())
 }
@@ -307,6 +313,25 @@ mod tests {
             b.append(&h, data.as_bytes()).unwrap();
         }
         b.into_inner().unwrap().finish().unwrap()
+    }
+
+    #[test]
+    fn snapshot_keeps_figures_with_their_page() {
+        let root = std::env::temp_dir().join(format!("site-figure-snapshot-{}", std::process::id()));
+        let draft = "content/garden/cut.typ";
+        let private = "data/garden/cut/panels/first.typ";
+        let public = "data/garden/cut-rules/first.typ";
+        for (path, body) in [(draft, "#show: note.with(draft: true)"), (private, "private"), (public, "public")] {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, body).unwrap();
+        }
+        let visible = snapshot(&root, false).unwrap();
+        assert!(!visible.contains_key(draft) && !visible.contains_key(private));
+        assert!(visible.contains_key(public));
+        let all = snapshot(&root, true).unwrap();
+        assert!(all.contains_key(draft) && all.contains_key(private) && all.contains_key(public));
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

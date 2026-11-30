@@ -6,22 +6,38 @@
 // edge so the target page can list this page under "Linked from".
 #import "state.typ": current, preview
 
-#let n(target, body) = {
+// Look up targets by slug for the entire archive of links.
+#let link-routes() = {
+  let manifest = json("/build/manifest.json")
+  (
+    hidden: manifest.at("hidden", default: ()).map(s => (s, true)).to-dict(),
+    pages: manifest.pages.map(p => (p.slug, true)).to-dict(),
+  )
+}
+
+#let n(target, page: none, body) = {
+  let hidden = if preview { () } else { link-routes().hidden }
   if preview {
     // Single-page preview: other pages are not part of the compile. The
     // editor points "#<target>" at the right page (and anchor) afterwards.
     link("#" + str(target), body)
-  } else if str(target) in json("/build/manifest.json").at("hidden", default: ()) {
+  } else if str(target) in hidden or (page != none and str(page) in hidden) {
     // A draft (or a label on one) left out of this (public) build: keep the words, drop the link
     // and the edge, so nothing points at it.
     html.span(class: "draft-link", body)
   } else {
     // The edge metadata sits inside the link body: placed after the link it
     // would make HTML export insert a stray space before punctuation.
-    let to-page = json("/build/manifest.json").pages.any(p => p.slug == str(target))
+    // Imported Obsidian section and block links also know the containing page.
+    let destination = str(if page == none { target } else { page })
+    let to-page = destination in link-routes().pages
     link(target, body + context {
       let here = current.get()
-      if here != none and to-page [#metadata((from: here.slug, to: str(target))) <edge>]
+      if here != none and to-page {
+        [#metadata((from: here.slug, to: destination)) <edge>]
+        // Each page queries its incoming links directly. The graph uses all edges.
+        [#metadata(here.slug) #label("incoming:" + destination)]
+      }
     })
   }
 }
@@ -31,7 +47,8 @@
 
 // Pages that link to `slug`, as page-meta values. Needs context.
 #let backlinks-of(slug) = {
-  let sources = all-edges().filter(e => e.to == slug and e.from != slug).map(e => e.from).dedup()
+  let sources = query(label("incoming:" + slug)).map(e => e.value).filter(s => s != slug).dedup()
+  if sources.len() == 0 { return () }
   let metas = query(<page-meta>).map(m => m.value)
   sources.map(s => metas.find(m => m.slug == s)).filter(m => m != none)
 }
@@ -42,7 +59,7 @@
     if bl.len() > 0 {
       html.aside(class: "backlinks", {
         html.h2("Linked from")
-        html.ul(bl.map(m => html.li(link(label(m.slug), m.title))).join())
+        html.ul(bl.map(m => html.li(html.a(href: m.url, m.title))).join())
       })
     }
   }

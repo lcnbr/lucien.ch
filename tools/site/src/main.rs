@@ -174,6 +174,8 @@ fn build(o: &BuildOptions) -> Result<()> {
             .arg(if o.watch { "watch" } else { "compile" })
             .args(["--features", "html,bundle", "--format", "bundle", "--root"])
             .arg(&root)
+            .arg("--package-path")
+            .arg(root.join("vendor/typst/packages"))
             .arg("--font-path")
             .arg(root.join("fonts"))
             .args(["--input", if o.drafts { "drafts=true" } else { "drafts=false" }])
@@ -200,7 +202,7 @@ fn build(o: &BuildOptions) -> Result<()> {
 }
 
 /// What the repository holds besides build output: --out must not point here.
-const SOURCES: [&str; 13] = [
+const SOURCES: [&str; 16] = [
     ".git",
     ".github",
     ".cargo",
@@ -208,11 +210,14 @@ const SOURCES: [&str; 13] = [
     "content",
     "cv",
     "data",
+    "draft-assets",
     "editor",
     "fonts",
     "functions",
     "lib",
+    "scripts",
     "tools",
+    "vendor",
     "site.typ",
 ];
 

@@ -36,7 +36,6 @@
       location.reload();
       return;
     }
-    published = main.innerHTML;
     try { const w = localStorage.getItem(W_KEY); if (w) root.style.setProperty("--edit-w", w); } catch {}
     dock = document.createElement("div");
     dock.className = "edit-dock";
@@ -60,7 +59,7 @@
     setCookie(false);
     root.classList.remove("editing");
     const d = dock; dock = null; frame = null;
-    if (published !== null) { main.innerHTML = published; published = null; }
+    if (published) { main.replaceChildren(...published); published = null; }
     setTimeout(() => d.remove(), 400);
     tab.focus({ preventScroll: true });
   }
@@ -87,7 +86,14 @@
     if (m.type === "close") close();
     if (m.type === "preview" && typeof m.html === "string") {
       const next = new DOMParser().parseFromString(m.html, "text/html").querySelector("main");
-      if (next) main.innerHTML = next.innerHTML;
+      if (next) {
+        // Restore the live nodes (including graph listeners) when the dock closes.
+        if (!published) published = [...main.childNodes];
+        main.innerHTML = next.innerHTML;
+        const anchor = m.anchor && document.getElementById(m.anchor);
+        if (anchor && main.contains(anchor)) anchor.scrollIntoView();
+        else if (m.changedPage) window.scrollTo(0, 0);
+      }
     }
   });
 
@@ -95,6 +101,13 @@
   try { if (sessionStorage.getItem(REOPEN)) { sessionStorage.removeItem(REOPEN); open(); } } catch {}
 
   const wants = e => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+  main.addEventListener("click", e => {
+    const target = e.target.closest("a[data-edit-path]");
+    if (frame && published && target && wants(e)) {
+      e.preventDefault();
+      frame.contentWindow.postMessage({ type: "open-source", path: target.dataset.editPath, anchor: target.dataset.editAnchor }, location.origin);
+    }
+  });
   link.addEventListener("click", e => { if (wants(e)) { e.preventDefault(); open(); } });
   tab.addEventListener("click", open);
   document.addEventListener("keydown", e => {

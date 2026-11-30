@@ -45,6 +45,44 @@
     return pages.get(key);
   }
 
+  // Obsidian embeds can name a whole note, a section or a single equation.
+  // Keep the source link available, including when the target cannot be read.
+  async function showEmbed(marker, placeholder) {
+    const link = marker.querySelector("a[href]");
+    if (!link || !internal(link)) return;
+    const url = new URL(link.href);
+    const doc = await load(url.href);
+    const article = doc?.querySelector("main article");
+    if (!article) return;
+    const id = decodeURIComponent(url.hash.slice(1));
+    const target = id ? doc.getElementById(id) : article;
+    if (!target || !article.contains(target)) return;
+    const copy = document.createElement("div");
+    copy.className = "window";
+    if (target === article) {
+      for (const child of article.children) copy.append(child.cloneNode(true));
+    } else {
+      copy.append(target.cloneNode(true));
+      if (/^H[1-6]$/.test(target.tagName)) {
+        for (let el = target.nextElementSibling; el; el = el.nextElementSibling) {
+          if (/^H[1-6]$/.test(el.tagName) && el.tagName <= target.tagName) break;
+          copy.append(el.cloneNode(true));
+        }
+      }
+    }
+    rebase(copy, url.href);
+    // Only the original document's embeds are expanded, so cycles terminate.
+    placeholder.replaceWith(copy);
+  }
+  const lastEmbed = new WeakMap();
+  document.querySelectorAll("main article .obsidian-embed").forEach(marker => {
+    const paragraph = marker.closest("p") || marker;
+    const placeholder = document.createComment("embed");
+    (lastEmbed.get(paragraph) || paragraph).after(placeholder);
+    lastEmbed.set(paragraph, placeholder);
+    showEmbed(marker, placeholder).catch(() => {});
+  });
+
   // Rewrite relative links in borrowed HTML so they resolve from the target page.
   function rebase(node, base) {
     node.querySelectorAll("a[href], img[src]").forEach(el => {

@@ -1,12 +1,13 @@
 // CodeMirror 6 + Typst, bundled for the site editor (see README.md).
-export { EditorView, keymap } from "@codemirror/view";
-export { EditorState, Compartment } from "@codemirror/state";
+export { Decoration, EditorView, ViewPlugin, keymap } from "@codemirror/view";
+export { EditorState, Compartment, Prec } from "@codemirror/state";
 export { basicSetup } from "codemirror";
-export { indentWithTab } from "@codemirror/commands";
-export { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+export { indentWithTab, isolateHistory } from "@codemirror/commands";
+export { autocompletion, insertBracket, pickedCompletion } from "@codemirror/autocomplete";
+export { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 export { tags } from "@lezer/highlight";
 export { setDiagnostics, lintGutter } from "@codemirror/lint";
-export { typstTags } from "codemirror-lang-typst/lezer";
+export { typstTags, typstCompletionSource } from "codemirror-lang-typst/lezer";
 
 import { Language, LanguageSupport, languageDataProp } from "@codemirror/language";
 import {
@@ -26,6 +27,6 @@ export function typst() {
 
 // Language server client (tinymist runs in editor/lsp-worker.js).
 export {
-  LSPClient, LSPPlugin, Workspace, serverCompletion, hoverTooltips, signatureHelp,
+  LSPClient, LSPPlugin, Workspace, serverCompletion, serverCompletionSource, hoverTooltips, signatureHelp,
   jumpToDefinition, jumpToDefinitionKeymap,
 } from "@codemirror/lsp-client";

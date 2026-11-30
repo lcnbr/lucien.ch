@@ -1,95 +1,153 @@
-// Notes graph for the garden. No dependencies.
-// <div class="garden-graph" data-graph="/garden/graph.json"> draws every note;
-// <div class="local-graph" data-slug="x"> draws x and its direct neighbours.
-(function () {
-  // Resolve site paths from this script's location (assets/ is at the site root),
-  // so the graph also works when the site is served from a subdirectory.
-  const ROOT = new URL("../", document.currentScript ? document.currentScript.src : location.origin + "/assets/");
-  const site = p => new URL(String(p).replace(/^\//, ""), ROOT).href;
-  const targets = [...document.querySelectorAll(".garden-graph, .local-graph")];
+// Linnest lays out the garden at build time. Both views use those positions,
+// with ordinary HTML links over an SVG edge layer.
+(() => {
+  const root = new URL("../", document.currentScript.src);
+  const targets = document.querySelectorAll(".garden-graph, .local-graph");
   if (!targets.length) return;
-  fetch(site("garden/graph.json")).then(r => r.json()).then(g => targets.forEach(el => draw(el, g)));
+  fetch(new URL("garden/graph.json", root))
+    .then(response => {
+      if (!response.ok) throw new Error(response.statusText);
+      return response.json();
+    })
+    .then(data => targets.forEach(el => draw(el, data)))
+    .catch(error => console.warn("Could not load garden graph", error));
 
-  function draw(el, g) {
-    let nodes = g.nodes, links = g.links;
-    const focus = el.dataset.slug;
-    if (focus) {
-      const near = new Set([focus]);
-      links.forEach(l => { if (l.source === focus) near.add(l.target); if (l.target === focus) near.add(l.source); });
-      if (near.size < 2) return; // nothing to show
-      nodes = nodes.filter(n => near.has(n.id));
-      links = links.filter(l => near.has(l.source) && near.has(l.target));
+  function draw(el, { nodes, links }) {
+    if (!nodes.length || nodes.some(n => !Number.isFinite(n.x) || !Number.isFinite(n.y))) return;
+    const neighbors = new Map(nodes.map(n => [n.id, new Set()]));
+    for (const { source, target } of links) {
+      if (source === target) continue;
+      neighbors.get(source).add(target);
+      neighbors.get(target).add(source);
     }
-    if (!nodes.length) return;
-    // Colours from the page's CSS, read again when the colour scheme changes.
-    let fg, muted, accent, rule, sans;
-    const readColors = () => {
-      const css = getComputedStyle(document.documentElement), v = k => css.getPropertyValue(k).trim();
-      fg = v("--fg"); muted = v("--muted"); accent = v("--accent"); rule = v("--rule"); sans = v("--sans") || "sans-serif";
-    };
-    readColors();
-    const canvas = document.createElement("canvas");
-    el.appendChild(canvas);
-    const ctx = canvas.getContext("2d");
-    let W = 0, H = 0;
-    const fit = () => {
-      const dpr = window.devicePixelRatio || 1;
-      W = el.clientWidth; H = el.clientHeight;
-      canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + "px"; canvas.style.height = H + "px";
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    fit();
-
-    const byId = new Map(nodes.map((n, i) => [n.id, Object.assign({}, n, {
-      x: W / 2 + 80 * Math.cos(i * 2.4), y: H / 2 + 80 * Math.sin(i * 2.4), vx: 0, vy: 0, deg: 0 })]));
-    const N = [...byId.values()];
-    const L = links.map(l => ({ s: byId.get(l.source), t: byId.get(l.target) })).filter(l => l.s && l.t);
-    L.forEach(l => { l.s.deg++; l.t.deg++; });
-    let hover = null, alpha = 1;
-
-    function step() {
-      for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) {
-        const a = N[i], b = N[j]; let dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy + 0.01;
-        const f = 900 / d2 * alpha; a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f;
+    const local = el.dataset.slug;
+    if (local && !neighbors.get(local)?.size) return;
+    const plot = document.createElement("nav");
+    plot.className = "graph-plot";
+    plot.setAttribute("aria-label", local ? "Linked pages" : "Garden graph");
+    let focus = local;
+    if (!local) {
+      const controls = document.createElement("div");
+      controls.className = "graph-controls";
+      const label = document.createElement("label");
+      label.className = "graph-filter";
+      label.append("Connections");
+      const select = document.createElement("select");
+      select.add(new Option("All pages", ""));
+      for (const n of [...nodes].sort((a, b) => a.title.localeCompare(b.title))) {
+        select.add(new Option(n.title, n.id));
       }
-      L.forEach(({ s, t }) => { const dx = t.x - s.x, dy = t.y - s.y, d = Math.hypot(dx, dy) || 1, f = (d - 70) * 0.02 * alpha;
-        s.vx += dx / d * f; s.vy += dy / d * f; t.vx -= dx / d * f; t.vy -= dy / d * f; });
-      N.forEach(n => { n.vx += (W / 2 - n.x) * 0.004 * alpha; n.vy += (H / 2 - n.y) * 0.004 * alpha;
-        n.x = Math.max(12, Math.min(W - 12, n.x + (n.vx *= 0.6))); n.y = Math.max(12, Math.min(H - 12, n.y + (n.vy *= 0.6))); });
-      alpha *= 0.985;
-    }
-    function render() {
-      ctx.clearRect(0, 0, W, H);
-      ctx.strokeStyle = rule; ctx.lineWidth = 1;
-      L.forEach(({ s, t }) => { ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(t.x, t.y); ctx.stroke(); });
-      N.forEach(n => {
-        const r = 3 + Math.sqrt(n.deg) * 1.6, on = n === hover || n.id === focus;
-        ctx.fillStyle = on ? accent : (n.kind === "post" ? muted : fg);
-        ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 2 * Math.PI); ctx.fill();
-        if (on || N.length <= 25) {
-          ctx.fillStyle = on ? fg : muted; ctx.font = "12px " + sans;
-          const label = n.title.length > 32 ? n.title.slice(0, 31) + "…" : n.title, tw = ctx.measureText(label).width;
-          const lx = n.x + r + 3 + tw > W - 4 ? n.x - r - 3 - tw : n.x + r + 3;
-          ctx.fillText(label, lx, n.y + 4);
+      const edit = document.createElement("a");
+      edit.textContent = "Edit";
+      edit.hidden = true;
+      select.addEventListener("change", () => {
+        focus = select.value;
+        const selected = nodes.find(n => n.id === focus);
+        edit.hidden = !selected?.source;
+        if (selected?.source) {
+          edit.href = new URL("edit/#" + selected.source, root);
+          edit.setAttribute("aria-label", "Edit " + selected.title);
         }
+        render();
       });
+      label.append(select);
+      controls.append(label, edit);
+      el.append(controls);
     }
-    let running = false;
-    const loop = () => { step(); render(); running = alpha > 0.02; if (running) requestAnimationFrame(loop); };
-    loop();
-    // The box changes size (a phone turns, the window is resized): resize the
-    // canvas and let the nodes settle into it again.
-    new ResizeObserver(() => {
-      if (el.clientWidth === W && el.clientHeight === H) return;
-      fit();
-      alpha = Math.max(alpha, 0.3);
-      if (!running) loop();
-    }).observe(el);
-    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); render(); });
+    el.append(plot);
+    const svgNS = "http://www.w3.org/2000/svg";
+    let position;
+    function render() {
+      const shown = nodes.filter(n => !focus || n.id === focus || neighbors.get(focus).has(n.id));
+      const edges = document.createElementNS(svgNS, "svg");
+      edges.setAttribute("aria-hidden", "true");
+      plot.replaceChildren(edges);
+      const markers = new Map();
+      for (const n of shown) {
+        const link = document.createElement("a");
+        link.className = "graph-node";
+        link.href = new URL(n.url.replace(/^\//, ""), root);
+        link.setAttribute("aria-label", n.title);
+        link.title = n.title;
+        link.dataset.kind = n.kind;
+        if (n.id === local) link.setAttribute("aria-current", "page");
+        if (n.id === focus) link.classList.add("graph-center");
+        const label = document.createElement("span");
+        label.className = "graph-label";
+        label.textContent = n.title;
+        link.append(label);
+        plot.append(link);
+        markers.set(n.id, { n, link, label });
+      }
+      const lines = [];
+      for (const [id, a] of markers) {
+        for (const other of neighbors.get(id)) {
+          // The neighbor map is symmetric. Draw each visible pair once.
+          if (id >= other || !markers.has(other)) continue;
+          const line = document.createElementNS(svgNS, "line");
+          edges.append(line);
+          lines.push({ line, a, b: markers.get(other) });
+        }
+      }
+      function highlight(node) {
+        for (const { line, a, b } of lines) {
+          line.classList.toggle("graph-incident", node === a || node === b);
+        }
+      }
+      let focused = null;
+      for (const marker of markers.values()) {
+        const { link } = marker;
+        link.addEventListener("pointerenter", () => highlight(marker));
+        link.addEventListener("pointerleave", () => highlight(focused));
+        link.addEventListener("focus", () => { focused = marker; highlight(marker); });
+        link.addEventListener("blur", () => { focused = null; highlight(null); });
+      }
 
-    const pick = e => { const b = canvas.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
-      return N.find(n => Math.hypot(n.x - x, n.y - y) < 10) || null; };
-    canvas.addEventListener("mousemove", e => { hover = pick(e); canvas.style.cursor = hover ? "pointer" : "default"; render(); });
-    canvas.addEventListener("click", e => { const n = pick(e); if (n) location.href = site(n.url); });
+      const xs = shown.map(n => n.x), ys = shown.map(n => n.y);
+      const left = Math.min(...xs), top = Math.min(...ys);
+      const dx = Math.max(...xs) - left, dy = Math.max(...ys) - top;
+      // Place labels for the focus and highly connected pages first.
+      const priority = [...markers.values()].sort((a, b) =>
+        Number(b.n.id === focus) - Number(a.n.id === focus) ||
+        neighbors.get(b.n.id).size - neighbors.get(a.n.id).size);
+      position = () => {
+        const w = plot.clientWidth, h = plot.clientHeight;
+        if (!w || !h) return;
+        const sx = dx ? (w - 48) / dx : Infinity;
+        const sy = dy ? (h - 48) / dy : Infinity;
+        const scale = Math.min(sx, sy);
+        const sizes = priority.map(m => [m.label.offsetWidth, m.label.offsetHeight]);
+        for (const m of markers.values()) {
+          m.x = dx ? w / 2 + (m.n.x - left - dx / 2) * scale : w / 2;
+          m.y = dy ? h / 2 + (m.n.y - top - dy / 2) * scale : h / 2;
+          m.link.style.left = m.x + "px";
+          m.link.style.top = m.y + "px";
+        }
+        for (const { line, a, b } of lines) {
+          line.setAttribute("x1", a.x); line.setAttribute("y1", a.y);
+          line.setAttribute("x2", b.x); line.setAttribute("y2", b.y);
+        }
+        const occupied = [...markers.values()].map(({ x, y }) => [x - 7, y - 7, x + 7, y + 7]);
+        for (const [i, { link, label, x, y }] of priority.entries()) {
+          const [lw, lh] = sizes[i];
+          const candidates = [
+            [x + 10, y - lh / 2], [x - lw - 10, y - lh / 2],
+            [x - lw / 2, y + 9], [x - lw / 2, y - lh - 9],
+          ];
+          const fits = ([l, t]) => l >= 2 && t >= 2 && l + lw <= w - 2 && t + lh <= h - 2 &&
+            occupied.every(([x0, y0, x1, y1]) => l + lw < x0 || t + lh < y0 || l > x1 || t > y1);
+          const free = candidates.find(fits);
+          const [l, t] = free ?? [Math.min(w - lw - 2, Math.max(2, x - lw / 2)), y + 9];
+          label.style.left = (12 + l - x) + "px";
+          label.style.top = (12 + t - y) + "px";
+          link.classList.toggle("graph-crowded", !free);
+          if (free) occupied.push([l - 2, t - 1, l + lw + 2, t + lh + 1]);
+        }
+      };
+      position();
+    }
+    render();
+    new ResizeObserver(() => position()).observe(plot);
+    document.fonts.ready.then(() => position());
   }
 })();

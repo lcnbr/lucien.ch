@@ -8,7 +8,7 @@
 // and the lists are generated here. The editor's preview compiles one page,
 // so it has no other pages to list; a line says what is listed there on the
 // site. Tag pages have no text of their own and are generated in site.typ.
-#import "base.typ": shell
+#import "base.typ": shell, source-of
 #import "config.typ": site
 #import "state.typ": preview
 #import "util.typ": parse-date, fmt-date, iso-date
@@ -147,8 +147,8 @@
 #let graph-data() = {
   let ms = metas().filter(m => m.kind in ("note", "post"))
   let slugs = ms.map(m => m.slug)
-  (
-    nodes: ms.map(m => (id: m.slug, title: m.title-text, url: m.url, kind: m.kind, status: m.at("status", default: none))),
-    links: all-edges().filter(e => e.from in slugs and e.to in slugs).map(e => (source: e.from, target: e.to)),
-  )
+  let nodes = ms.map(m => (id: m.slug, title: m.title-text, url: m.url, source: source-of(m), kind: m.kind, status: m.at("status", default: none)))
+  let links = all-edges().filter(e => e.from in slugs and e.to in slugs).map(e => (source: e.from, target: e.to))
+  import "graph-layout.typ": position-nodes
+  (nodes: position-nodes(nodes, links), links: links)
 }

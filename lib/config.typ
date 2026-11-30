@@ -18,7 +18,7 @@
   // (/research/<thesis>/) are listed on the About page.
   nav: (
     (label: "Blog", href: "/blog/", also: ("/tags/",)),
-    (label: "Garden", href: "/garden/", also: ()),
+    (label: "Garden", href: "/garden/", also: ("/notes/",)),
     (label: "About", href: "/about/", also: ("/cv/", "/blogroll/", "/research/")),
   ),
   // Pages under About: listed on the About page and in the footer.

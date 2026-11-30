@@ -4,7 +4,7 @@
 `codemirror-entry.js`:
 
 ```sh
-npm i codemirror@6.0.2 @codemirror/view @codemirror/state @codemirror/commands @codemirror/lint \
+npm i codemirror@6.0.2 @codemirror/view @codemirror/state @codemirror/commands @codemirror/lint @codemirror/autocomplete \
   @codemirror/language @codemirror/lsp-client@6.3.1 @lezer/highlight codemirror-lang-typst@0.6.0 esbuild
 npx esbuild codemirror-entry.js --bundle --format=esm --minify --outfile=codemirror.js
 ```

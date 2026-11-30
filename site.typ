@@ -1,7 +1,7 @@
 // Bundle entry point: emits every page of lucien.ch.
 //
 //   cargo site build                  (writes build/manifest.json, then compiles)
-//   typst compile --features html,bundle --format bundle site.typ dist
+//   typst compile --package-path vendor/typst/packages --features html,bundle --format bundle site.typ dist
 #import "lib/state.typ": current
 #import "lib/indexes.typ": tag-page, all-tags, rss, graph-data
 

@@ -5,18 +5,22 @@
 // build), shows it beside the source, and commits changes back to GitHub with
 // a fine-grained token kept in this browser.
 import {
-  EditorView, EditorState, basicSetup, keymap, indentWithTab, typst, typstTags,
+  Decoration, EditorView, EditorState, ViewPlugin, syntaxTree, basicSetup, keymap, indentWithTab, typst, typstTags,
   HighlightStyle, syntaxHighlighting, tags as t, setDiagnostics, lintGutter, Compartment,
   LSPClient, LSPPlugin, Workspace, serverCompletion, hoverTooltips, signatureHelp,
   jumpToDefinition, jumpToDefinitionKeymap,
 } from "./vendor/codemirror.js";
 import { createTypstCompiler } from "typst-wasm";
 import { createWebWorker } from "typst-wasm/worker/browser";
+import { wikiLinks } from "./wiki-links.js";
+import { backlinksTo, noteTarget } from "./note-backlinks.js";
+import { installQuickSwitcher } from "./quick-switcher.js";
 import { fixMathML } from "./mathml-fix.js";
+import { commitTogether } from "./save-together.js";
 
 const REPO = { owner: "lcnbr", repo: "lucien.ch" };
 const SOURCE_DIRS = ["content/", "lib/", "data/"];
-const TEXT_EXT = /\.(typ|csv|json|toml|ya?ml|bib|txt|md|svg|xml)$/i;
+const TEXT_EXT = /\.(typ|csv|json|toml|ya?ml|bib|txt|md|svg|xml|js)$/i;
 const VENDOR = new URL("./vendor/", import.meta.url);
 const OFFICIAL_PACKAGES = "https://packages.typst.org";
 let BUILD = { branch: "main" };
@@ -26,11 +30,61 @@ const store = {
   // Default: the branch this site was built from (edit/build.json).
   get branch() { try { return localStorage.getItem("edit.branch") || BUILD.branch; } catch { return BUILD.branch; } },
   set branch(v) { try { !v || v === BUILD.branch ? localStorage.removeItem("edit.branch") : localStorage.setItem("edit.branch", v); } catch {} },
-  draft(path, text) {
-    try { text === undefined ? localStorage.removeItem("edit.draft:" + path) : localStorage.setItem("edit.draft:" + path, text); } catch {}
-  },
-  getDraft(path) { try { return localStorage.getItem("edit.draft:" + path); } catch { return null; } },
 };
+
+// Keep a working copy even when browser storage is unavailable. The old editor
+// used unscoped paths; adopt those drafts on the branch selected at upgrade.
+const drafts = new Map();
+const draftBases = new Map();
+let branch, draftPrefix;
+const baseKey = path => "edit.draftBases/" + encodeURIComponent(branch) + "/" + path;
+function readDrafts() {
+  draftPrefix = "edit.drafts/" + encodeURIComponent(branch) + "/";
+  try {
+    const keys = Object.keys(localStorage);
+    for (const k of keys.filter(k => k.startsWith(draftPrefix))) {
+      const path = k.slice(draftPrefix.length);
+      drafts.set(path, localStorage.getItem(k));
+      const base = localStorage.getItem(baseKey(path));
+      if (base !== null) {
+        try {
+          const saved = JSON.parse(base);
+          if (saved && typeof saved === "object") draftBases.set(path, saved);
+        } catch { /* Keep the draft readable even if its base is missing. */ }
+      }
+    }
+    for (const k of keys.filter(k => k.startsWith("edit.draft:"))) {
+      const path = k.slice("edit.draft:".length);
+      if (drafts.has(path)) continue;
+      const text = localStorage.getItem(k);
+      drafts.set(path, text);
+      localStorage.setItem(draftPrefix + path, text);
+      localStorage.removeItem(k);
+    }
+  } catch {}
+}
+function rememberDraft(path, text, newBase) {
+  const setBase = newBase !== undefined || !draftBases.has(path);
+  if (text === undefined) {
+    drafts.delete(path); draftBases.delete(path);
+  } else {
+    drafts.set(path, text);
+    if (setBase) {
+      const f = files.get(path);
+      // The offline snapshot contains the original text in lieu of a blob SHA.
+      draftBases.set(path, newBase ?? (f.sha === undefined ? { text: f.saved } : { sha: f.sha }));
+    }
+  }
+  try {
+    if (text === undefined) {
+      localStorage.removeItem(draftPrefix + path); localStorage.removeItem(baseKey(path));
+    } else {
+      if (setBase) localStorage.setItem(baseKey(path), JSON.stringify(draftBases.get(path)));
+      localStorage.setItem(draftPrefix + path, text);
+    }
+    return true;
+  } catch { return false; }
+}
 
 const $ = id => document.getElementById(id);
 // Embedded mode (#!path): the editor runs in a panel docked on the page itself
@@ -41,12 +95,16 @@ const hashPath = () => decodeURIComponent(location.hash.slice(HASH.length));
 const toHost = msg => { try { window.parent.postMessage({ source: "lucien-edit", ...msg }, "*"); } catch {} };
 if (EMBED) document.body.classList.add("embed");
 const ui = {
-  file: $("file"), save: $("save"), status: $("status"), view: $("view"),
+  save: $("save"), status: $("status"), view: $("view"),
   preview: $("preview"), diagnostics: $("diagnostics"),
 };
 
 // path -> { sha, text?, bytes?, loaded, saved (text as on GitHub) }
 const files = new Map();
+const openFiles = new Set();
+const changedSources = new Set();
+let openSeq = 0;
+const savingPaths = new Set();
 let compiled = false; // has the preview shown a compile yet?
 let ready = false;    // compiler started and every loaded source handed to it
 let current = null, compiler = null, view = null, compileTimer = 0, compileSeq = 0;
@@ -86,32 +144,41 @@ async function gh(path, opts = {}) {
 const repoPath = p => `/repos/${REPO.owner}/${REPO.repo}${p}`;
 
 async function loadTree() {
-  const r = await gh(repoPath(`/git/trees/${encodeURIComponent(store.branch)}?recursive=1`));
+  const r = await gh(repoPath(`/git/trees/${encodeURIComponent(branch)}?recursive=1`));
   const tree = (await r.json()).tree.filter(e => e.type === "blob" && SOURCE_DIRS.some(d => e.path.startsWith(d)));
   if (!tree.some(e => e.path.startsWith("content/") && e.path.endsWith(".typ")))
-    throw new Error(`branch "${store.branch}" has no pages in content/ yet`);
+    throw new Error(`branch "${branch}" has no pages in content/ yet`);
   for (const e of tree) files.set(e.path, { sha: e.sha, loaded: false });
 }
 
-// Fallback when GitHub is unreachable (offline, or a sandboxed preview):
-// the sources as of the last build, written by `cargo site build --editor`. Read-only.
+// A built preview can contain a local page and imports that aren't on its
+// GitHub branch yet. Open these together from the same build snapshot.
 let snapshot = null;
-async function loadSnapshot() {
+async function loadSnapshot(wanted = null) {
   const r = await fetch(new URL("./snapshot.json", import.meta.url));
   if (!r.ok) throw new Error("no snapshot");
-  snapshot = await r.json();
+  const built = await r.json();
+  if (wanted && !Object.hasOwn(built.files, wanted)) return false;
+  snapshot = built;
+  files.clear();
   for (const [path, v] of Object.entries(snapshot.files)) {
     const f = { loaded: true };
     if (typeof v === "string") { f.text = v; f.saved = v; }
     else f.bytes = Uint8Array.from(atob(v.base64), c => c.charCodeAt(0));
     files.set(path, f);
   }
+  return true;
 }
 
 async function loadFile(path) {
   const f = files.get(path);
   if (!f || f.loaded) return f;
-  const r = await gh(repoPath(`/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(store.branch)}`),
+  if (f.loading) return f.loading;
+  f.loading = fetchFile(path, f);
+  try { return await f.loading; } finally { delete f.loading; }
+}
+async function fetchFile(path, f) {
+  const r = await gh(repoPath(`/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(branch)}`),
     { headers: { Accept: "application/vnd.github.raw" } });
   if (TEXT_EXT.test(path)) { f.text = await r.text(); f.saved = f.text; }
   else f.bytes = new Uint8Array(await r.arrayBuffer());
@@ -126,24 +193,61 @@ function b64(text) {
   return btoa(s);
 }
 
-async function save() {
-  if (!current) return;
-  if (snapshot) { setStatus("Saving needs GitHub; this copy can't reach it. Edits stay in this browser.", "error"); return; }
-  if (!store.token) { openSettings(); return; }
-  const f = files.get(current), text = view.state.doc.toString();
-  ui.save.disabled = true; setStatus("Saving…");
-  try {
-    const body = { message: `Edit ${current}`, content: b64(text), branch: store.branch };
-    if (f.sha) body.sha = f.sha;
-    const r = await gh(repoPath(`/contents/${current.split("/").map(encodeURIComponent).join("/")}`),
-      { method: "PUT", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
-    const j = await r.json();
-    f.sha = j.content.sha; f.saved = text; store.draft(current);
-    setStatus(`Saved · commit ${j.commit.sha.slice(0, 7)} · the site rebuilds in about a minute`);
-  } catch (e) {
-    setStatus(e.status === 409 ? "Save failed: the file changed on GitHub. Reload to merge." : "Save failed: " + e.message, "error");
+async function gitRequest(path, method = "GET", body) {
+  const options = { method };
+  if (body) {
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(body);
   }
+  return (await gh(repoPath("/git" + path), options)).json();
+}
+
+async function saveOne({ path, text, base }) {
+  const body = { message: "Edit " + path, content: b64(text), branch };
+  if (base) body.sha = base;
+  const r = await gh(repoPath("/contents/" + path.split("/").map(encodeURIComponent).join("/")),
+    { method: "PUT", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+  const j = await r.json();
+  return { commit: j.commit.sha, blobs: new Map([[path, j.content.sha]]) };
+}
+
+function save() {
+  if (current && drafts.has(current)) return saveFiles([current]);
+}
+
+async function saveFiles(paths) {
+  if (savingPaths.size || !paths.length) return;
+  if (snapshot) { setStatus("Editing the built-in copy. Your edits stay in this browser.", "dirty"); return; }
+  if (!store.token) { openSettings(); return; }
+  const changes = paths.map(path => ({ path, text: drafts.get(path), original: draftBases.get(path) }));
+  if (changes.some(c => c.text === undefined || !files.has(c.path))) return;
+  paths.forEach(path => savingPaths.add(path));
   refreshDirty();
+  let message, kind = "";
+  try {
+    for (const change of changes) {
+      const f = await loadFile(change.path);
+      if (change.original && "text" in change.original && change.original.text !== f.saved) {
+        throw new Error(change.path + " changed since the built-in copy.");
+      }
+      change.base = change.original && "sha" in change.original ? change.original.sha : f.sha ?? null;
+    }
+    const { commit, blobs } = changes.length === 1 ? await saveOne(changes[0]) : await commitTogether(gitRequest, branch, changes);
+    for (const { path, text } of changes) {
+      const f = files.get(path);
+      const latest = drafts.get(path) ?? f.saved;
+      f.sha = blobs.get(path); f.saved = f.text = text;
+      rememberDraft(path, latest === text ? undefined : latest, { sha: f.sha });
+    }
+    const what = paths.length === 1 ? paths[0].split("/").pop() : paths.length + " files";
+    message = "Saved " + what + " · commit " + commit.slice(0, 7);
+  } catch (e) {
+    message = "Couldn’t save " + (paths.length === 1 ? paths[0] : "files together") + ": " + e.message;
+    kind = "error";
+  }
+  savingPaths.clear();
+  renderOpenFiles(); refreshDirty();
+  if (kind || paths.length > 1 || paths.includes(current) && !drafts.has(current)) setStatus(message, kind);
 }
 
 // ---- compiler ----------------------------------------------------------------
@@ -213,24 +317,30 @@ async function startCompiler() {
 // figures, page slugs) don't exist and #link(<x>) / @x to them fail. Hidden
 // placeholders for those labels let the page compile; references to them read
 // "Equation ?" since the number lives on the other page.
-let otherPages = {}; // content path -> source, from the built copy
+const otherPages = new Map(); // source from the built copy until a file is loaded
 async function loadLabelIndex() {
   try {
     const j = snapshot || await (await fetch(new URL("./snapshot.json", import.meta.url))).json();
-    for (const [p, v] of Object.entries(j.files)) if (p.startsWith("content/") && typeof v === "string") otherPages[p] = v;
+    for (const [p, v] of Object.entries(j.files)) if (isPage(p) && files.has(p) && typeof v === "string") otherPages.set(p, v);
   } catch {}
+}
+function* pageSources() {
+  for (const [path, f] of files) {
+    if (isPage(path)) yield [path, drafts.get(path) ?? f.text ?? otherPages.get(path) ?? ""];
+  }
 }
 const LABEL = /<([\p{L}\p{N}_:.-]+)>/gu;
 // Labels a source defines: `<x>` not used as an argument, i.e. not after "(" or ",".
-function labelsDefined(text) {
-  const out = new Map();
+function* labelDefinitions(text) {
   for (const m of text.matchAll(LABEL)) {
     const before = text.slice(Math.max(0, m.index - 400), m.index).trimEnd();
     const c = before.slice(-1);
-    if (c === "(" || c === ",") continue;
-    out.set(m[1], c === "$" ? "Equation" : /#figure\(/.test(before) && (c === ")" || c === "]") ? "Figure" : "Section");
+    if (c === "(" || c === "," || /\bpage:\s*$/.test(before)) continue;
+    yield [m[1], c === "$" ? "Equation" : /#figure\(/.test(before) && (c === ")" || c === "]") ? "Figure" : "Section", m.index];
   }
-  return out;
+}
+function labelsDefined(text) {
+  return new Map(labelDefinitions(text));
 }
 function slugOf(path) {
   return place(path)?.slug ?? null;
@@ -239,11 +349,11 @@ function slugOf(path) {
 // page URL#label. Used to point preview links at the real pages.
 function externalTargets(path) {
   const out = new Map();
-  for (const [p, src] of Object.entries(otherPages)) {
+  for (const [p, src] of pageSources()) {
     if (p === path) continue;
     const slug = slugOf(p), url = urlFor(p);
-    if (slug) out.set(slug, url);
-    for (const l of labelsDefined(src).keys()) if (!out.has(l)) out.set(l, url + "#" + encodeURIComponent(l));
+    if (slug) out.set(slug, { href: url, path: p });
+    for (const l of labelsDefined(src).keys()) if (!out.has(l)) out.set(l, { href: url + "#" + encodeURIComponent(l), path: p, anchor: l });
   }
   return out;
 }
@@ -253,11 +363,23 @@ function externalTargets(path) {
 function fixLinks(html, path, text) {
   const own = labelsDefined(text), ext = externalTargets(path);
   const doc = new DOMParser().parseFromString(html, "text/html");
+  if (isGardenNote(path)) {
+    const title = doc.querySelector("main h1")?.textContent.trim();
+    if (title && title !== noteName(path)) {
+      files.get(path).compiledTitle = title;
+      renderOpenFiles();
+    }
+  }
   let changed = false;
   for (const a of doc.querySelectorAll('a[href^="#"]')) {
     const l = decodeURIComponent(a.getAttribute("href").slice(1));
     if (!l || own.has(l) || doc.getElementById(l) && !doc.getElementById(l).closest("[hidden]")) continue;
-    if (ext.has(l)) a.setAttribute("href", ext.get(l));
+    if (ext.has(l)) {
+      const target = ext.get(l);
+      a.setAttribute("href", target.href);
+      a.dataset.editPath = target.path;
+      if (target.anchor) a.dataset.editAnchor = target.anchor;
+    }
     else { const s = doc.createElement("span"); s.className = "draft-link"; s.append(...a.childNodes); a.replaceWith(s); }
     changed = true;
   }
@@ -268,7 +390,7 @@ function withLabelStubs(path, text) {
   const used = new Set([...text.matchAll(LABEL)].map(m => m[1]));
   for (const m of text.matchAll(/@([\p{L}\p{N}_:.-]+)/gu)) used.add(m[1].replace(/[.:]+$/, ""));
   const elsewhere = new Map();
-  for (const [p, src] of Object.entries(otherPages)) {
+  for (const [p, src] of pageSources()) {
     if (p === path) continue;
     const slug = slugOf(p); if (slug) elsewhere.set(slug, "Page");
     for (const [l, kind] of labelsDefined(src)) elsewhere.set(l, kind);
@@ -281,46 +403,74 @@ function withLabelStubs(path, text) {
 
 async function pushToCompiler(path) {
   const f = files.get(path);
-  if (f.text !== undefined) await compiler.addSource(path, path === current && view ? withLabelStubs(path, view.state.doc.toString()) : f.text);
+  if (f.text !== undefined) {
+    const source = drafts.get(path) ?? f.text;
+    await compiler.addSource(path, path === current && isPage(path) ? withLabelStubs(path, source) : source);
+  }
   else if (f.bytes) await compiler.addFile(path, f.bytes);
 }
 
-function scheduleCompile(delay = 250) { clearTimeout(compileTimer); compileTimer = setTimeout(compile, delay); }
+function scheduleCompile(delay = 250) {
+  const seq = ++compileSeq;
+  clearTimeout(compileTimer); compileTimer = setTimeout(() => compile(seq), delay);
+}
 
-async function compile() {
+async function compile(seq) {
   if (!ready || !current) return;
-  const seq = ++compileSeq, t0 = performance.now();
+  const t0 = performance.now();
   if (!compiled) step("Compiling the page");
   // Editing a template or library file (say, after jumping to a definition)
   // keeps previewing the last page.
-  const main = isPage(current) ? current : pageMain;
+  const path = current, main = isPage(path) ? path : pageMain;
   if (!main) return;
-  await compiler.addSource(current, isPage(current) ? withLabelStubs(current, view.state.doc.toString()) : view.state.doc.toString());
-  if (main !== current) {
-    const f = files.get(main), draft = store.getDraft(main);
-    await compiler.addSource(main, withLabelStubs(main, draft ?? f.text));
-  }
+  const text = view.state.doc.toString();
+  const mainText = main === path ? text : (drafts.get(main) ?? files.get(main).text);
   let result;
   try {
+    // A switch can beat the debounce for a figure or template edit.
+    for (const dependency of changedSources) {
+      await pushToCompiler(dependency);
+      if (seq !== compileSeq) return;
+      changedSources.delete(dependency);
+    }
+    await compiler.addSource(main, withLabelStubs(main, mainText));
+    if (seq !== compileSeq) return;
     result = await compiler.compile({ format: "html", main, inputs: { preview: "true" } });
   } catch (e) {
+    if (seq !== compileSeq) return;
     if (!compiled) step("");
-    if (seq === compileSeq) { showDiagnostics(e.diagnostics || [{ severity: "error", message: e.message }]); setStatus("The page has errors (see below)", "error"); }
+    showDiagnostics(e.diagnostics || [{ severity: "error", message: e.message }]); setStatus("The page has errors (see below)", "error");
     return;
   }
   if (seq !== compileSeq) return;
   showDiagnostics(result.diagnostics);
   if (!compiled) step("");
-  const mainText = main === current ? view.state.doc.toString() : (store.getDraft(main) ?? files.get(main).text);
-  showPreview(fixLinks(fixMathML(result.output), main, mainText)); compiled = true;
-  if (!isDirty()) setStatus(`Compiled in ${Math.round(performance.now() - t0)} ms`);
+  showPreview(fixLinks(fixMathML(result.output), main, mainText), main); compiled = true;
+  if (!drafts.has(current) && !savingPaths.size) setStatus(`Compiled in ${Math.round(performance.now() - t0)} ms`);
 }
 
-function showPreview(html) {
-  if (EMBED) { toHost({ type: "preview", html }); return; }
+let previewPath = null, previewJump = null;
+function showPreview(html, path) {
+  const changedPage = previewPath !== null && previewPath !== path;
+  const anchor = previewJump?.path === path ? previewJump.anchor : null;
+  previewPath = path;
+  previewJump = null;
+  if (EMBED) { toHost({ type: "preview", html, changedPage, anchor }); return; }
   let y = 0;
   try { y = ui.preview.contentWindow.scrollY; } catch {} // a page the browser won't let us read
-  ui.preview.onload = () => { try { ui.preview.contentWindow.scrollTo(0, y); } catch {} };
+  ui.preview.onload = () => {
+    try {
+      const destination = anchor && ui.preview.contentDocument.getElementById(anchor);
+      if (destination) destination.scrollIntoView();
+      else ui.preview.contentWindow.scrollTo(0, changedPage ? 0 : y);
+      ui.preview.contentDocument.addEventListener("click", e => {
+        const link = e.target.closest("a[data-edit-path]");
+        if (link && e.button === 0 && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+          e.preventDefault(); openReference(link.dataset.editPath, link.dataset.editAnchor);
+        }
+      });
+    } catch {}
+  };
   // Site-absolute paths (/assets/style.css, /blog/…) resolve from the site root,
   // which is the editor's parent directory, wherever the site is served from.
   const root = new URL("../", import.meta.url).href;
@@ -400,12 +550,15 @@ class SiteWorkspace extends Workspace {
     const path = decodeURIComponent(uri.slice(LSP_ROOT.length));
     if (!files.has(path)) return null;
     if (path !== current) await open(path);
-    return view;
+    return current === path ? view : null;
   }
 }
 
 function lspExtensions() {
-  return lsp && current ? [lsp.plugin(LSP_ROOT + current, "typst")] : [];
+  if (!lsp || !current) return [];
+  const extensions = [lsp.plugin(LSP_ROOT + current, "typst")];
+  if (!isNote(current)) extensions.push(serverCompletion({ override: true }));
+  return extensions;
 }
 
 async function startLanguageServer() {
@@ -430,8 +583,8 @@ async function startLanguageServer() {
     });
     worker.addEventListener("error", e => reject(new Error(e.message || "worker failed")));
   });
-  const sources = new Map(Object.entries(otherPages));
-  for (const [path, f] of files) if (f.text !== undefined && /\.(typ|toml|csv|json|bib|ya?ml|txt)$/.test(path)) sources.set(path, path === current ? view.state.doc.toString() : f.text);
+  const sources = new Map(otherPages);
+  for (const [path, f] of files) if ((f.text !== undefined || drafts.has(path)) && /\.(typ|toml|csv|json|bib|ya?ml|txt)$/.test(path)) sources.set(path, drafts.get(path) ?? f.text);
   worker.postMessage({ setup: {
     files: [...sources].map(([path, text]) => ({ path, text })),
     packages: pkgs.map(p => new URL("packages/" + p, VENDOR).href),
@@ -442,7 +595,7 @@ async function startLanguageServer() {
     workspace: c => new SiteWorkspace(c),
     timeout: 10000,
     extensions: [
-      serverCompletion({ override: true }), hoverTooltips(), signatureHelp(),
+      hoverTooltips(), signatureHelp(),
       keymap.of(jumpToDefinitionKeymap),
     ],
   }).connect({
@@ -507,13 +660,14 @@ const typstColours = syntaxHighlighting(HighlightStyle.define([
   { tag: t.invalid, color: "var(--error)" },
 ]));
 
-const isDirty = () => current && view && view.state.doc.toString() !== files.get(current).saved;
 function refreshDirty() {
-  const dirty = isDirty();
-  ui.save.disabled = !dirty;
-  const opt = [...ui.file.options].find(o => o.value === current);
-  if (opt) opt.textContent = (dirty ? "● " : "") + current;
-  if (dirty && !/Saving/.test(ui.status.textContent)) setStatus(snapshot ? "Edited · preview only, kept in this browser" : store.token ? "Unsaved changes" : "Unsaved changes · add a GitHub token to save", "dirty");
+  const dirty = drafts.has(current);
+  ui.save.disabled = !dirty || !!savingPaths.size;
+  $("save-together").hidden = drafts.size < 2;
+  $("save-together").disabled = !!savingPaths.size;
+  if (savingPaths.has(current)) setStatus("Saving…", "busy");
+  else if (dirty) setStatus(snapshot ? "Edited · preview only, kept in this browser" : store.token ? "Unsaved changes" : "Unsaved changes · add a GitHub token to save", "dirty");
+  else setStatus("Ready");
 }
 
 // A site path as a link from here; adds index.html where the host needs it
@@ -535,6 +689,8 @@ function place(path) {
   if (path === "content/index.typ") return { slug: "home", url: "/" };
   if (path === "content/posts/index.typ") return { slug: "blog", url: "/blog/" };
   if (path === "content/garden/index.typ") return { slug: "garden", url: "/garden/" };
+  if (path === "content/notes/index.typ") return { slug: "notes", url: "/notes/" };
+  if ((m = path.match(/^content\/notes\/([^/]+)\/([^/]+)\.typ$/))) return { slug: `notes-${m[1]}-${m[2]}`, url: `/notes/${m[1]}/${m[2]}/` };
   if ((m = path.match(/^content\/posts\/\d{4}-\d{2}-\d{2}-([^/]+)\.typ$/))) return { slug: m[1], url: `/blog/${m[1]}/` };
   if ((m = path.match(/^content\/garden\/([^/]+)\.typ$/))) return { slug: m[1], url: `/garden/${m[1]}/` };
   if ((m = path.match(/^content\/pages\/([^/]+)\.typ$/))) return { slug: m[1], url: `/${m[1]}/` };
@@ -549,35 +705,126 @@ function urlFor(path) {
 }
 
 const isPage = p => p.startsWith("content/") && p.endsWith(".typ");
+const isGardenNote = path => /^content\/garden\/(?!index\.typ$)[^/]+\.typ$/.test(path);
+const isArchivedNote = path => /^content\/notes\/[^/]+\/[^/]+\.typ$/.test(path);
+const isNote = path => isGardenNote(path) || isArchivedNote(path);
+
+function noteName(path) {
+  const compiledTitle = files.get(path)?.compiledTitle;
+  if (compiledTitle) return compiledTitle;
+  const source = drafts.get(path) ?? files.get(path)?.text ?? otherPages.get(path) ?? "";
+  const title = /#show:\s*[\w-]+\.with\(\s*title:\s*(?:\[([^\[\]#$\n]+)\]|("(?:[^"\\\n]|\\.)*"))/.exec(source);
+  if (title?.[1]?.trim()) return title[1].trim();
+  if (title?.[2]) {
+    try { return JSON.parse(title[2]) || path.split("/").pop(); } catch {}
+  }
+  const words = (slugOf(path) ?? path.split("/").pop()).replace(/-/g, " ");
+  return words[0].toUpperCase() + words.slice(1);
+}
 let pageMain = null; // the page the preview shows
+
+// Mark native note links without replacing any source characters.
+function sourceLinkMarks(view) {
+  const marks = [], slice = (from, to) => view.state.sliceDoc(from, to);
+  syntaxTree(view.state).iterate({ ...view.viewport, enter(ref) {
+    if (ref.name !== "FuncCall") return;
+    const node = ref.node, target = noteTarget(node, slice);
+    if (!target) return;
+    const label = node.getChild("Args").getChild("Label");
+    marks.push(Decoration.mark({ class: "cm-note-link", attributes: {
+      "data-note-target": target, "data-note-label": slice(label.from + 1, label.to - 1),
+      title: "Ctrl/⌘-click to follow link",
+    } }).range(node.prevSibling.from, node.to));
+  } });
+  return Decoration.set(marks, true);
+}
+
+const sourceLinks = ViewPlugin.fromClass(class {
+  constructor(view) { this.decorations = sourceLinkMarks(view); }
+  update(update) {
+    if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state))
+      this.decorations = sourceLinkMarks(update.view);
+  }
+}, { decorations: plugin => plugin.decorations });
 
 async function open(path) {
   if (!files.has(path)) return;
+  const seq = ++openSeq;
+  if (path === current) { refreshDirty(); return; }
   setStatus("Opening…", "busy");
-  const f = await loadFile(path);
-  current = path;
-  if (isPage(path)) pageMain = path;
-  if (![...ui.file.options].some(o => o.value === path)) {
-    const o = document.createElement("option"); o.value = o.textContent = path; ui.file.append(o);
+  let main = isPage(path) ? path : pageMain;
+  try {
+    await loadFile(path);
+    if (path.startsWith("data/") && path.endsWith(".typ")) {
+      const owner = path.slice(0, path.lastIndexOf("/")).replace(/^data\//, "content/") + ".typ";
+      if (files.has(owner)) { await loadFile(owner); main = owner; }
+    }
+  } catch (e) {
+    if (seq === openSeq) { setStatus(`Couldn’t open ${path}: ${e.message}`, "error"); }
+    return;
   }
-  const draft = store.getDraft(path);
-  const text = draft !== null && draft !== f.saved ? draft : f.text;
-  view.setState(EditorState.create({ doc: text, extensions: extensions() }));
-  ui.file.value = path; if (pageMain) ui.view.href = siteHref(urlFor(pageMain));
-  if (!EMBED && !compiled && files.get(path).sha !== null) ui.preview.src = siteHref(urlFor(path));
+  if (seq !== openSeq) return;
+  if (current) {
+    const previous = files.get(current);
+    previous.state = view.state;
+    previous.scrollTop = view.scrollDOM.scrollTop;
+    previous.lsp = lspSlot.get(view.state)?.length ? lsp : null;
+  }
+  const f = files.get(path);
+  current = path; pageMain = main; openFiles.add(path);
+  if (drafts.has(path) && drafts.get(path) === f.saved) rememberDraft(path, undefined);
+  const doc = drafts.get(path) ?? f.text;
+  const state = f.state ?? EditorState.create({ doc, extensions: extensions() });
+  view.setState(state);
+  if (f.state && f.lsp !== lsp) view.dispatch({ effects: lspSlot.reconfigure(lspExtensions()) });
+  view.scrollDOM.scrollTop = f.scrollTop || 0;
+  renderBacklinks();
+  ui.diagnostics.replaceChildren();
+  renderOpenFiles();
+  if (pageMain) ui.view.href = siteHref(urlFor(pageMain));
+  if (!EMBED && !compiled && pageMain && files.get(pageMain).sha !== null) ui.preview.src = siteHref(urlFor(pageMain));
   if (hashPath() !== path) history.replaceState(null, "", HASH + path);
   refreshDirty();
-  if (draft !== null && draft !== f.saved) setStatus("Restored unsaved changes from this browser", "dirty");
   scheduleCompile(0);
+}
+
+async function openReference(path, anchor) {
+  if (current !== path) await open(path);
+  if (current !== path) return;
+  if (anchor) {
+    for (const [label, , pos] of labelDefinitions(view.state.doc.toString())) {
+      if (label !== anchor) continue;
+      view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+      previewJump = { path, anchor };
+      scheduleCompile(0);
+      break;
+    }
+  }
+  view.focus();
 }
 
 function extensions() {
   return [
-    basicSetup, typst(), editorTheme, typstColours, lintGutter(), lspSlot.of(lspExtensions()),
+    basicSetup, typst(), isPage(current) ? sourceLinks : [], isNote(current) ? noteCompletion : [], editorTheme, typstColours, lintGutter(), lspSlot.of(lspExtensions()),
     // Ctrl/⌘-click jumps to a definition (with tinymist running).
     EditorView.domEventHandlers({
       mousedown(e, v) {
-        if (!lsp || !(e.metaKey || e.ctrlKey) || e.button !== 0) return false;
+        if (!(e.metaKey || e.ctrlKey) || e.button !== 0) return false;
+        const link = e.target.closest("[data-note-target]");
+        if (link) {
+          const target = link.dataset.noteTarget, label = link.dataset.noteLabel;
+          let path = [...files.keys()].find(p => isPage(p) && slugOf(p) === target);
+          if (!path) {
+            for (const [p, source] of pageSources()) {
+              if (source.includes("<" + target + ">") && labelsDefined(source).has(target)) { path = p; break; }
+            }
+          }
+          e.preventDefault();
+          if (path) openReference(path, label === slugOf(path) ? null : label);
+          else setStatus("Couldn’t find the link target <" + target + "> in the available sources.", "error");
+          return true;
+        }
+        if (!lsp) return false;
         const pos = v.posAtCoords({ x: e.clientX, y: e.clientY });
         if (pos == null) return false;
         v.dispatch({ selection: { anchor: pos } });
@@ -589,41 +836,178 @@ function extensions() {
     keymap.of([indentWithTab, { key: "Mod-s", preventDefault: true, run: () => { save(); return true; } }]),
     EditorView.lineWrapping,
     EditorView.updateListener.of(u => {
+      if (u.selectionSet || u.docChanged) updateExtractButton(u.state);
       if (!u.docChanged) return;
-      store.draft(current, isDirty() ? u.state.doc.toString() : undefined);
+      for (const { linkedFrom } of files.values()) {
+        if (linkedFrom?.path === current) linkedFrom.pos = u.changes.mapPos(linkedFrom.pos, 1);
+      }
+      const text = u.state.doc.toString(), wasDirty = drafts.has(current);
+      if (!isPage(current)) changedSources.add(current);
+      rememberDraft(current, text === files.get(current).saved ? undefined : text);
+      if (drafts.has(current) !== wasDirty) { renderOpenFiles(); }
       refreshDirty(); scheduleCompile();
     }),
   ];
 }
 
-function fillFileList() {
-  const paths = [...files.keys()].filter(isPage).sort();
-  ui.file.replaceChildren(...paths.map(p => { const o = document.createElement("option"); o.value = p; o.textContent = p; return o; }));
+function renderBacklinks() {
+  const panel = $("backlinks");
+  panel.hidden = !current || !isPage(current);
+  if (panel.hidden || !panel.open) return;
+  const slug = slugOf(current), list = $("backlink-list");
+  const entries = backlinksTo(pageSources(), current, slug).map(({ path }) => ({ path, title: noteName(path) }));
+  entries.sort((a, b) => a.title.localeCompare(b.title) || a.path.localeCompare(b.path));
+  list.replaceChildren();
+  for (const { path, title } of entries) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = title;
+    button.title = path;
+    button.onclick = async () => {
+      await open(path);
+      if (current !== path) return;
+      // The live GitHub source can be newer than the built-in index.
+      const [hit] = backlinksTo([[path, view.state.doc.toString()]], null, slug);
+      if (hit) view.dispatch({ selection: { anchor: hit.from }, scrollIntoView: true });
+      view.focus();
+    };
+    list.append(button);
+  }
+  if (!entries.length) list.textContent = "No incoming links in the available sources.";
+}
+$("backlinks").addEventListener("toggle", renderBacklinks);
+
+function fileEntries() {
+  const folder = pageMain?.replace(/^content\//, "data/").replace(/\.typ$/, "/");
+  return [...files.keys()].filter(path => TEXT_EXT.test(path)).map(path => {
+    let group = path.startsWith("lib/") ? "Library" : "Data";
+    if (isArchivedNote(path)) group = "Archived notes";
+    else if (isPage(path)) group = isGardenNote(path) ? "Garden notes" : "Other pages";
+    else if (folder && path.startsWith(folder) && path.endsWith(".typ")) group = "Figures for this page";
+    return { path, group, title: isPage(path) ? noteName(path) : path.split("/").pop(),
+      open: openFiles.has(path), dirty: drafts.has(path) };
+  });
+}
+
+function renderOpenFiles() {
+  const name = current && (isPage(current) ? noteName(current) : current.split("/").pop());
+  $("file-name").textContent = name || "Open file…";
+  $("quick-open").setAttribute("aria-label", "Open file" + (name ? ", current file " + name : ""));
+  updateExtractButton(view.state);
+  $("note-tools").hidden = !isNote(current);
+  $("insert-note").disabled = !isNote(current);
+  $("split-note").hidden = !isGardenNote(current);
+  const origin = files.get(current)?.linkedFrom;
+  const back = $("return-note");
+  back.hidden = !origin;
+  if (origin) {
+    back.textContent = "← " + noteName(origin.path);
+    back.title = "Return to the passage in " + noteName(origin.path);
+  }
+  const bar = $("open-files");
+  bar.hidden = openFiles.size < 2;
+  bar.replaceChildren();
+  for (const path of openFiles) {
+    const item = document.createElement("span"), active = path === current;
+    item.className = "open-file" + (active ? " active" : "");
+    const pick = document.createElement("button");
+    pick.type = "button"; pick.title = path;
+    const name = isNote(path) ? noteName(path) : path.split("/").pop();
+    pick.textContent = (drafts.has(path) ? "● " : "") + name;
+    pick.setAttribute("aria-label", name + (drafts.has(path) ? ", unsaved" : ""));
+    if (active) pick.setAttribute("aria-current", "true");
+    pick.onclick = async () => { await open(path); if (current === path) view.focus(); };
+    const close = document.createElement("button");
+    close.type = "button"; close.textContent = "×"; close.title = "Close " + path;
+    close.setAttribute("aria-label", close.title);
+    close.onclick = async () => {
+      if (active) {
+        const next = [...openFiles].filter(p => p !== path).pop();
+        if (!next) return;
+        await open(next);
+        if (current !== next) return;
+      }
+      openFiles.delete(path);
+      renderOpenFiles(); view.focus();
+    };
+    item.append(pick, close); bar.append(item);
+    if (active && !bar.hidden) item.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
 }
 
 // ---- dialogs -----------------------------------------------------------------
+$("return-note").addEventListener("click", async () => {
+  const origin = files.get(current)?.linkedFrom;
+  if (!origin) return;
+  await open(origin.path);
+  if (current !== origin.path) return;
+  view.dispatch({ selection: { anchor: origin.pos }, scrollIntoView: true });
+  view.focus();
+});
+
+const saveGroupDialog = $("save-group-dialog");
+function originalNote(path) {
+  let origin = files.get(path)?.linkedFrom;
+  while (origin) {
+    path = origin.path;
+    origin = files.get(path)?.linkedFrom;
+  }
+  return path;
+}
+$("save-together").addEventListener("click", () => {
+  const rows = [];
+  const root = originalNote(current);
+  for (const path of drafts.keys()) {
+    if (!files.has(path)) continue;
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox"; checkbox.value = path; checkbox.checked = originalNote(path) === root;
+    label.title = path;
+    label.append(checkbox, isGardenNote(path) ? noteName(path) : path);
+    rows.push(label);
+  }
+  $("save-choices").replaceChildren(...rows);
+  $("save-branch").textContent = branch;
+  $("commit-group").disabled = chosenFiles().length < 2;
+  saveGroupDialog.returnValue = "";
+  saveGroupDialog.showModal();
+});
+const chosenFiles = () => [...$("save-choices").querySelectorAll("input:checked")].map(box => box.value);
+$("save-choices").addEventListener("change", () => { $("commit-group").disabled = chosenFiles().length < 2; });
+saveGroupDialog.addEventListener("close", () => {
+  const paths = chosenFiles();
+  if (saveGroupDialog.returnValue === "save" && paths.length >= 2) saveFiles(paths);
+});
+
 function openSettings() {
   $("repo-name").textContent = `${REPO.owner}/${REPO.repo}`;
-  $("token").value = store.token; $("branch").value = store.branch;
+  $("token").value = store.token; $("branch").value = branch || store.branch;
+  $("settings-dialog").returnValue = "";
   $("settings-dialog").showModal();
 }
 $("settings-dialog").addEventListener("close", async () => {
   const v = $("settings-dialog").returnValue;
   if (v === "forget") { store.token = ""; setStatus("Token removed from this browser"); }
   if (v !== "ok") return;
-  const branchChanged = $("branch").value.trim() !== store.branch;
+  const branchChanged = ($("branch").value.trim() || BUILD.branch) !== branch;
   store.token = $("token").value.trim(); store.branch = $("branch").value.trim() || BUILD.branch;
   if (branchChanged) location.reload(); else refreshDirty();
 });
 
 const TEMPLATES = {
-  note: (t) => `#import "/lib/note.typ": note\n#import "/lib/links.typ": n\n\n#show: note.with(\n  title: [${t}],\n  summary: "",\n  status: "seedling",\n  tags: (),\n)\n\n`,
+  note: (t, { imports = [], draft = false } = {}) => {
+    const prelude = new Set(['#import "/lib/note.typ": note', '#import "/lib/links.typ": n', ...imports]);
+    return [...prelude].join("\n") + `\n\n#show: note.with(\n  title: [${t}],\n  summary: "",\n  status: "seedling",\n  tags: (),\n${draft ? "  draft: true,\n" : ""})\n\n`;
+  },
   post: (t) => `#import "/lib/post.typ": post\n#import "/lib/links.typ": n\n#import "/lib/figures.typ": diagram-frame\n\n#show: post.with(\n  title: [${t}],\n  summary: "",\n  tags: (),\n)\n\n`,
   page: (t) => `#import "/lib/page.typ": page\n\n#show: page.with(title: [${t}])\n\n`,
 };
-$("new").addEventListener("click", () => { $("new-title").value = ""; $("new-slug").value = ""; $("new-dialog").showModal(); });
+function slugify(title) {
+  return title.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+$("new").addEventListener("click", () => { $("new-title").value = ""; $("new-slug").value = ""; $("new-dialog").returnValue = ""; $("new-dialog").showModal(); });
 $("new-title").addEventListener("input", () => {
-  $("new-slug").value = $("new-title").value.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  $("new-slug").value = slugify($("new-title").value);
 });
 $("new-dialog").addEventListener("close", async () => {
   if ($("new-dialog").returnValue !== "ok") return;
@@ -633,9 +1017,218 @@ $("new-dialog").addEventListener("close", async () => {
   const path = kind === "post" ? `content/posts/${today}-${slug}.typ` : kind === "note" ? `content/garden/${slug}.typ` : `content/pages/${slug}.typ`;
   if (files.has(path)) { open(path); return; }
   files.set(path, { sha: null, text: "", saved: "", loaded: true });
-  store.draft(path, TEMPLATES[kind](title));
-  fillFileList(); await open(path);
+  rememberDraft(path, TEMPLATES[kind](title));
+  await open(path);
+  if (current !== path) return;
   view.dispatch({ selection: { anchor: view.state.doc.length } }); view.focus();
+});
+
+// An extraction moves Typst source verbatim. Inspect the actual syntax tree so
+// imports in comments and draft settings inside titles cannot affect the move.
+const splitParser = typst().language.parser;
+let extraction = null;
+
+function updateExtractButton(state) {
+  const { ranges, main } = state.selection;
+  $("split-note").disabled = !isGardenNote(current) || ranges.length !== 1 || main.empty;
+}
+
+function importsNoteLink(node, source) {
+  const path = node.getChild("Str");
+  if (node.name !== "ModuleImport" || !path || source(path) !== '"/lib/links.typ"') return false;
+  const named = node.getChild("ImportItems")?.getChildren("ImportItemPath") ?? [];
+  return !!node.getChild("Star") || named.some(item => source(item) === "n");
+}
+
+const linkImport = '#import "/lib/links.typ": n\n';
+const noteCompletion = wikiLinks({
+  notes: () => [...files.keys()].filter(isNote).map(path => ({ slug: slugOf(path), title: noteName(path) })),
+  literalMarkup,
+  importChange(state, pos = state.selection.main.head) {
+    const source = node => state.sliceDoc(node.from, node.to);
+    for (let node = splitParser.parse(state.doc.toString()).topNode.firstChild; node && node.to <= pos; node = node.nextSibling)
+      if (importsNoteLink(node, source)) return null;
+    return { from: 0, insert: linkImport };
+  },
+  createNote(title) {
+    const slug = slugify(title), path = "content/garden/" + slug + ".typ";
+    if (!slug || slug === "index" || [...pageSources()].some(([p, text]) => slugOf(p) === slug || labelsDefined(text).has(slug))) {
+      setStatus("That title needs a different slug. Use New page to choose one.", "error");
+      return null;
+    }
+    files.set(path, { sha: null, text: "", saved: "", loaded: true });
+    if (!rememberDraft(path, TEMPLATES.note(literalMarkup(title), { draft: true }))) {
+      rememberDraft(path, undefined);
+      files.delete(path);
+      setStatus("This browser couldn’t store the new note.", "error");
+      return null;
+    }
+    files.get(path).linkedFrom = { path: current, pos: view.state.selection.main.head };
+    openFiles.add(path);
+    renderOpenFiles();
+    return { slug, title };
+  },
+});
+
+function passageContext(doc, start, end, templateName = "note.with") {
+  const tree = splitParser.parse(doc.toString());
+  const source = node => doc.sliceString(node.from, node.to);
+  // Both boundaries must belong to the same markup container. Use each
+  // boundary's inner side so selecting exactly the text of a list item works.
+  const containers = (pos, side) => {
+    const result = [];
+    for (let n = tree.resolve(pos, side); n; n = n.parent) {
+      if (["Typst", "Markup"].includes(n.name)) result.push(n);
+      if (!["Text", "Space"].includes(n.name) && (side > 0 ? n.from : n.to) !== pos) break;
+    }
+    return result;
+  };
+  const left = containers(start, 1), right = containers(end, -1);
+  if (!left.some(a => right.some(b => a.from === b.from && a.to === b.to && a.name === b.name)) ||
+      tree.resolve(start, -1).name === "Hash" || tree.resolve(end, -1).name === "Hash") return null;
+
+  const imports = [];
+  let hasLink = false, template = null, bibliography = "";
+  for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
+    if (node.name === "FuncCall" && node.firstChild?.name === "Ident" && source(node.firstChild) === "bibliography" &&
+        (node.to <= start || node.from >= end)) bibliography = "#" + source(node);
+    if (node.to > start) continue;
+    if (node.name === "ModuleImport" && node.getChild("Str")) {
+      imports.push("#" + source(node));
+      if (importsNoteLink(node, source)) hasLink = true;
+    }
+    if (node.name === "ShowRule") {
+      const call = node.getChild("FuncCall"), func = call?.getChild("FieldAccess");
+      if (func && source(func) === templateName) template = call.getChild("Args");
+    }
+  }
+  if (!template) return null;
+  const draftArg = template.getChildren("Named").find(n => source(n.getChild("Ident")) === "draft");
+  // A computed or spread draft setting may resolve to true.
+  const draft = !!template.getChild("Spread") || (!!draftArg && source(draftArg.lastChild) !== "false");
+  let cites = false;
+  if (bibliography) tree.iterate({ from: start, to: end, enter(n) {
+    if (n.name === "Ref" || (n.name === "FuncCall" && source(n.node.firstChild) === "cite")) cites = true;
+  } });
+  return { imports, hasLink, draft, bibliography: cites ? bibliography : "" };
+}
+
+function literalMarkup(title) {
+  return /^[\p{L}\p{N} ,().?!:-]+$/u.test(title) ? title : "#text(" + JSON.stringify(title) + ")";
+}
+
+let linkSelection;
+installQuickSwitcher({
+  trigger: $("insert-note"), label: "Link to a note", shortcut: "k",
+  entries: () => fileEntries().filter(entry => isNote(entry.path)),
+  onShow() {
+    const { doc, selection } = view.state;
+    const { from, to } = selection.main;
+    const context = selection.ranges.length === 1 && passageContext(doc, from, to, isArchivedNote(current) ? "page.with" : "note.with");
+    if (!context) {
+      setStatus("Place the cursor in the note body or select the words to link.", "error");
+      view.focus();
+      return false;
+    }
+    linkSelection = { path: current, doc, from, to, hasLink: context.hasLink };
+  },
+  choose(path) {
+    const { doc, from, to, hasLink } = linkSelection;
+    if (linkSelection.path !== current || view.state.doc !== doc) {
+      setStatus("The note changed. Select the link location again.", "error");
+      return;
+    }
+    const body = doc.sliceString(from, to) || literalMarkup(noteName(path));
+    const link = "#n(<" + slugOf(path) + ">)[" + body + "]";
+    const prefix = hasLink ? "" : linkImport;
+    const changes = prefix ? [{ from: 0, insert: prefix }] : [];
+    changes.push({ from, to, insert: link });
+    view.dispatch({ changes, selection: { anchor: prefix.length + from + link.length }, userEvent: "input.link" });
+    view.focus();
+  },
+});
+
+$("split-note").addEventListener("click", () => {
+  const { doc, selection } = view.state, { from, to } = selection.main;
+  if (!isGardenNote(current) || selection.ranges.length !== 1 || from === to) return;
+  const passage = doc.sliceString(from, to);
+  const body = passage.trim();
+  const start = from + passage.length - passage.trimStart().length;
+  const end = start + body.length;
+  const context = body && passageContext(doc, start, end);
+  if (!context) {
+    setStatus("Select prose or a complete Typst expression in the body of this note.", "error");
+    view.focus();
+    return;
+  }
+  extraction = { path: current, doc, passage, start, end, context };
+  $("split-excerpt").textContent = body;
+  const heading = /^=+\s+(.+)$/m.exec(body.split("\n")[0]);
+  $("split-title").value = heading ? heading[1] : "";
+  $("split-title").setCustomValidity("");
+  $("split-slug").value = slugify($("split-title").value);
+  $("split-slug").setCustomValidity("");
+  $("split-dialog").returnValue = "";
+  $("split-dialog").showModal();
+  $("split-title").focus();
+  $("split-title").select();
+});
+
+$("split-title").addEventListener("input", () => {
+  $("split-title").setCustomValidity("");
+  $("split-slug").value = slugify($("split-title").value);
+  $("split-slug").setCustomValidity("");
+});
+$("split-slug").addEventListener("input", () => $("split-slug").setCustomValidity(""));
+$("split-cancel").addEventListener("click", () => $("split-dialog").close("cancel"));
+$("split-dialog").querySelector("form").addEventListener("submit", e => {
+  if (e.submitter?.value !== "ok") return;
+  const slug = $("split-slug").value;
+  const exists = slug === "index" || [...pageSources()].some(([path, text]) => slugOf(path) === slug || labelsDefined(text).has(slug));
+  if (exists) $("split-slug").setCustomValidity("That slug already belongs to a page or label. Choose another.");
+  if (!$("split-title").value.trim()) $("split-title").setCustomValidity("Give the new note a title.");
+  if (!e.target.reportValidity()) e.preventDefault();
+});
+$("split-dialog").addEventListener("close", async () => {
+  if ($("split-dialog").open) return; // A previous close event can arrive after reopening.
+  const picked = extraction;
+  extraction = null;
+  if (!picked || $("split-dialog").returnValue !== "ok") { view.focus(); return; }
+  if (current !== picked.path || view.state.doc !== picked.doc) {
+    setStatus("The source changed. Select the passage again.", "error");
+    return;
+  }
+  const slug = $("split-slug").value, title = $("split-title").value.trim();
+  const path = "content/garden/" + slug + ".typ";
+  if (files.has(path)) { setStatus("A note already uses this slug.", "error"); return; }
+  // Treat the title as literal text, including Typst punctuation.
+  const markup = literalMarkup(title);
+  const { passage, start, end, context } = picked;
+  const prelude = TEMPLATES.note(markup, context);
+  files.set(path, { sha: null, text: "", saved: "", loaded: true });
+  const note = prelude + passage + (passage.endsWith("\n") ? "" : "\n");
+  const stored = rememberDraft(path, note + (context.bibliography ? "\n" + context.bibliography + "\n" : ""));
+  if (!stored) {
+    // A shorter parent might fit in storage even when the child didn't.
+    // Keep the passage where it is until its new home can be recovered.
+    rememberDraft(path, undefined);
+    files.delete(path);
+    setStatus("This browser couldn’t store the new note. The passage is still in the original.", "error");
+    view.focus();
+    return;
+  }
+  const link = "#n(<" + slug + ">)[" + markup + "]";
+  const prefix = context.hasLink ? "" : linkImport;
+  const changes = prefix ? [{ from: 0, insert: prefix }] : [];
+  changes.push({ from: start, to: end, insert: link });
+  const pos = prefix.length + start;
+  view.dispatch({ changes, selection: { anchor: pos, head: pos + link.length }, userEvent: "input.extract" });
+  files.get(path).linkedFrom = { path: picked.path, pos };
+  await open(path);
+  if (current === path) {
+    view.dispatch({ selection: { anchor: prelude.length + passage.length }, scrollIntoView: true });
+    view.focus();
+  }
 });
 
 // ---- panel -------------------------------------------------------------------
@@ -648,6 +1241,7 @@ function setPanel(open) {
 $("close").addEventListener("click", () => setPanel(false));
 $("reopen").addEventListener("click", () => setPanel(true));
 document.addEventListener("keydown", e => {
+  if (e.defaultPrevented) return;
   if (e.key === "Escape" && !document.querySelector("dialog[open]") && !document.querySelector(".cm-tooltip-autocomplete, .cm-search")) setPanel(false);
   if ((e.key === "e" || e.key === "E") && (e.metaKey || e.ctrlKey) && e.shiftKey) { e.preventDefault(); setPanel(document.body.classList.contains("closed")); }
 });
@@ -672,9 +1266,15 @@ try { const w = localStorage.getItem(PANEL_KEY); if (w) document.documentElement
 // ---- start -------------------------------------------------------------------
 $("settings").addEventListener("click", openSettings);
 ui.save.addEventListener("click", save);
-ui.file.addEventListener("change", () => open(ui.file.value));
+installQuickSwitcher({
+  trigger: $("quick-open"), entries: fileEntries,
+  choose: async path => { await open(path); if (current === path) view.focus(); },
+});
 window.addEventListener("hashchange", () => { const p = hashPath(); if (p && p !== current) open(p); });
-window.addEventListener("beforeunload", e => { if (isDirty()) e.preventDefault(); });
+window.addEventListener("beforeunload", e => { if (drafts.size) e.preventDefault(); });
+if (EMBED) window.addEventListener("message", e => {
+  if (e.source === window.parent && e.origin === location.origin && e.data?.type === "open-source") openReference(e.data.path, e.data.anchor);
+});
 
 (async () => {
   view = new EditorView({ parent: $("editor"), state: EditorState.create({ doc: "", extensions: [basicSetup, editorTheme] }) });
@@ -685,13 +1285,21 @@ window.addEventListener("beforeunload", e => { if (isDirty()) e.preventDefault()
     return false;
   });
   try { const r = await fetch(new URL("./build.json", import.meta.url)); if (r.ok) BUILD = { ...BUILD, ...(await r.json()) }; } catch {}
+  branch = store.branch;
+  readDrafts();
+  const wanted = hashPath();
   let fallbackReason = "";
   try {
     if (!stage) setStatus("Reading the repository…", "busy");
     await loadTree();
+    if (wanted && !files.has(wanted) && branch === BUILD.branch) {
+      try {
+        if (await loadSnapshot(wanted)) fallbackReason = "page is only in this build";
+      } catch (e) { console.warn("[edit] couldn't check the built-in copy:", e); }
+    }
   } catch (e) {
     files.clear();
-    fallbackReason = e.message;
+    fallbackReason = "GitHub: " + e.message;
     console.warn("[edit] can't use GitHub, using the built-in copy:", e);
     try { await loadSnapshot(); }
     catch {
@@ -700,15 +1308,20 @@ window.addEventListener("beforeunload", e => { if (isDirty()) e.preventDefault()
       return;
     }
   }
-  fillFileList();
+  for (const path of drafts.keys()) {
+    if (!files.has(path) && isPage(path)) files.set(path, { sha: null, loaded: true, saved: "", text: "" });
+    if (files.has(path)) openFiles.add(path);
+  }
   // Templates and data are small and needed by every page; load them up front.
   await Promise.all([...files.keys()].filter(p => p.startsWith("lib/") || p.startsWith("data/")).map(loadFile));
-  const wanted = hashPath();
-  const first = files.has(wanted) ? wanted : ui.file.options[0] && ui.file.options[0].value;
-  if (!first) { step(""); setStatus(`No pages to edit on branch "${store.branch}" (change it under ⚙)`, "error"); return; }
+  const pages = [...files.keys()].filter(isPage).sort();
+  const first = files.has(wanted) && TEXT_EXT.test(wanted) ? wanted : pages.find(isGardenNote) ?? pages[0];
+  if (!first) { step(""); setStatus(`No pages to edit on branch "${branch}" (change it under ⚙)`, "error"); return; }
   await open(first);
-  if (wanted && wanted !== first) console.warn(`[edit] ${wanted} isn't on branch ${store.branch}; opened ${first}`);
+  $("quick-open").disabled = false; $("new").disabled = false;
+  if (wanted && wanted !== first) console.warn(`[edit] ${wanted} isn't on branch ${branch}; opened ${first}`);
   await loadLabelIndex();
+  renderBacklinks();
   if (!(await compilerReady)) return;
   for (const path of files.keys()) if (files.get(path).loaded) await pushToCompiler(path);
   ready = true;
@@ -717,6 +1330,6 @@ window.addEventListener("beforeunload", e => { if (isDirty()) e.preventDefault()
   setTimeout(() => startLanguageServer().catch(e => console.warn("[edit] tinymist:", e)), 500);
   if (snapshot) setTimeout(() => {
     if (!ui.status.classList.contains("error"))
-      setStatus(`Built-in copy from ${snapshot.built}${fallbackReason ? " (GitHub: " + fallbackReason + ")" : ""} · edits preview live but can't be saved`);
+      setStatus(`Built-in copy from ${snapshot.built} (${fallbackReason}) · edits stay in this browser`);
   }, 1500);
 })();

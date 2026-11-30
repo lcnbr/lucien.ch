@@ -245,6 +245,14 @@ fn place(section: &str, rel: &Path) -> Result<(String, String, Option<String>)> 
         ("home", _) => ("home".into(), String::new(), None),
         ("posts", "index") => ("blog".into(), "blog".into(), None),
         ("garden", "index") => ("garden".into(), "garden".into(), None),
+        ("notes", _) if rel == Path::new("index.typ") => ("notes".into(), "notes".into(), None),
+        ("notes", _) => {
+            let vault = rel.parent().and_then(Path::to_str).unwrap_or_default();
+            if !valid_slug(vault) || !valid_slug(&stem) {
+                bail!("expected content/notes/<vault>/<slug>.typ, got {}", rel.display());
+            }
+            (format!("notes-{vault}-{stem}"), format!("notes/{vault}/{stem}"), None)
+        }
         ("posts", _) => {
             let Some(c) = DATED.captures(&stem) else {
                 bail!("post {} must be named YYYY-MM-DD-slug.typ", rel.display());
@@ -273,9 +281,9 @@ impl Manifest {
         if content.join("index.typ").is_file() {
             sources.push(("home", content.clone(), content.join("index.typ")));
         }
-        for section in ["posts", "garden", "pages", "research"] {
+        for section in ["posts", "garden", "pages", "research", "notes"] {
             let dir = content.join(section);
-            let files: Vec<PathBuf> = if section == "research" {
+            let files: Vec<PathBuf> = if matches!(section, "research" | "notes") {
                 util::files(&dir)?
             } else {
                 let mut v: Vec<PathBuf> = match fs::read_dir(&dir) {
@@ -332,13 +340,23 @@ impl Manifest {
             });
         }
 
-        let assets = util::files(&root.join("assets"))?
+        let mut assets: Vec<_> = util::files(&root.join("assets"))?
             .iter()
             .map(|p| {
                 let r = util::rel(p, root);
                 (format!("/{r}"), r)
             })
             .collect();
+        if include_drafts {
+            let private = root.join("draft-assets");
+            for file in util::files(&private)? {
+                let out = format!("assets/{}", util::rel(&file, &private));
+                if root.join(&out).exists() {
+                    bail!("{} and {} both publish to /{out}", file.display(), root.join(&out).display());
+                }
+                assets.push((format!("/{}", util::rel(&file, root)), out));
+            }
+        }
         Ok(Self { pages, hidden, assets })
     }
 
@@ -430,6 +448,12 @@ mod tests {
         assert_eq!(at("posts", "2026-11-27-math.typ"), ("math".into(), "blog/math".into(), Some("2026-11-27".into())));
         assert_eq!(at("garden", "index.typ"), ("garden".into(), "garden".into(), None));
         assert_eq!(at("garden", "berry-phase.typ"), ("berry-phase".into(), "garden/berry-phase".into(), None));
+        assert_eq!(at("notes", "index.typ"), ("notes".into(), "notes".into(), None));
+        assert_eq!(
+            at("notes", "physvault/index.typ"),
+            ("notes-physvault-index".into(), "notes/physvault/index".into(), None)
+        );
+        assert!(place("notes", Path::new("physvault/folder/note.typ")).is_err());
         assert_eq!(at("pages", "blogroll.typ"), ("blogroll".into(), "blogroll".into(), None));
         assert_eq!(at("research", "msc/intro.typ"), ("msc-intro".into(), "research/msc/intro".into(), None));
         assert!(place("posts", Path::new("notes.typ")).is_err());

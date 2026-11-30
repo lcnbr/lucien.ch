@@ -23,7 +23,7 @@ phone) reach it, and `--dir DIR` serves another build than `dist/`.
 `.cargo/config.toml`; the first run compiles it). `cargo site build` writes
 `build/manifest.json` (every content file with its slug, output path and git
 dates), fetches the blogroll, runs
-`typst compile --features html,bundle --format bundle site.typ dist`, then
+`typst compile --package-path vendor/typst/packages --features html,bundle --format bundle site.typ dist`, then
 applies a small MathML fix-up (see below).
 
 ## Writing
@@ -34,6 +34,7 @@ applies a small MathML fix-up (see below).
 | Blog post | `content/posts/YYYY-MM-DD-slug.typ` | `/blog/slug/` |
 | Blog and garden front pages | `content/posts/index.typ`, `content/garden/index.typ` | `/blog/`, `/garden/` |
 | Garden note | `content/garden/slug.typ` | `/garden/slug/` |
+| Archived note | `content/notes/<vault>/slug.typ` | `/notes/<vault>/slug/` |
 | Page | `content/pages/slug.typ` | `/slug/` |
 | Thesis chapter | `content/research/<thesis>/slug.typ` (landing: `index.typ`; see `lib/thesis.typ`) | `/research/<thesis>/slug/` |
 
@@ -52,8 +53,16 @@ Inline $a^2 + b^2 = c^2$, display math, and a link to #n(<berry-phase>)[a note].
   target page lists the source under "Linked from".
 - **Notes:** `#show: note.with(title: [...], status: "seedling" | "budding" | "evergreen")`.
   Planted and tended dates come from git.
-- **Diagrams and plots:** wrap fletcher, cetz, quill or lilaq output in
+- The garden graph uses Linnet's force layout through the vendored Linnest
+  Typst package. The build writes node positions to `garden/graph.json`.
+  Choose a page under **Connections** to see its incoming and outgoing
+  neighbors. Follow a node to read it or use **Edit** beside the selector to
+  open the selected page's source.
+- **Diagrams and plots:** wrap Linnest, fletcher, cetz, quill or lilaq output in
   `#diagram-frame(...)`; it becomes inline SVG in HTML and stays native in PDF.
+  The build and browser editor both resolve the pinned Linnest renderer from
+  `vendor/typst/packages/`. Typst figures in `data/garden/<note>/` appear
+  under **Figures for this page** in the editor for that note.
 - **Numbered equations:** `#set math.equation(numbering: "(1)")`, label with
   `<eq-name>`, refer with `@eq-name`. Numbers restart on every page.
 - **Awkward equation:** `#svg-math[$ ... $]` renders one equation as SVG.
@@ -182,17 +191,42 @@ License 1.1.
 `/edit/` is a small editor that compiles with Typst in WebAssembly
 (typst-wasm, Typst 0.15.0) and shows the page as it will look on the site.
 
-- Open `https://<site>/edit/`, pick a file (or **New…**), and type. The
-  preview recompiles about 250 ms after you stop; errors are listed under the
-  editor and clicking one jumps to it. Unsaved text is kept in the browser.
+- Open a page with **Edit**. The Typst source and compiled preview have
+  separate panes. Drag the divider to adjust their widths.
+- Click the filename or press **Ctrl/⌘ O** to find a file by title or path.
+  Use the arrow keys and Enter to open a result. **Figures for this page**
+  groups the current page’s figure sources.
+- In a garden or archived note, type `[[` followed by a title or slug.
+  Choose a match with the arrow keys and Enter. Use `[[Berry phase|the phase]]`
+  to give the link its own display text. The editor writes a native Typst
+  link, such as `#n(<berry-phase>)[the phase]`. If the note is missing,
+  choose **Create garden note** to link a new draft.
+- To turn existing words into a link, select them and press **Ctrl/⌘ K**.
+  Follow a link with **Ctrl/⌘-click** in the source or a click in the preview.
+  Expand **Backlinks** below the editor to see which available pages link
+  here, including local drafts. Choose a page to jump to its first reference.
+- The preview recompiles about 250 ms after you stop typing. Click a compiler
+  error beneath the editor to jump to its source. Unsaved text stays in the browser.
+- To split an idea out of a garden note, select the passage in the source
+  editor and choose **Extract note**. Give it a title and confirm the slug.
+  The editor opens the new note and replaces the passage in the original
+  with a garden link. Use the back arrow beside the original note’s title
+  to return to that passage. Undo in the original restores the text, and
+  the extracted note is still available. The new note carries over imports
+  and draft visibility. If the passage uses a macro defined inside the
+  original note, copy that definition or import it from a shared module.
 - **Save** commits the file to GitHub, which rebuilds and deploys the site.
   It needs a fine-grained token (⚙): GitHub → Settings → Developer settings →
   Fine-grained tokens, repository `lcnbr/lucien.ch` only, permission
   *Contents: read and write*. The token stays in this browser's localStorage.
 - Packages the site uses are mirrored into `/edit/vendor/packages/` at build
   time; others are fetched from packages.typst.org.
-- In the preview, garden links point to `#` and backlinks/indexes are not
-  built (only the open file is compiled).
+- Switch between open files in the strip above the editor. Each keeps its
+  cursor and undo history while the editor is open. A dot marks unsaved
+  changes. Unsaved notes, including new ones, are restored for the same
+  branch after a reload. **Save** commits the active file. **Save together**
+  lets you review which edited notes to include in a single GitHub commit,
+  so the new notes and the links to them can reach the build together.
 
 Locally: `cargo site build --editor && cargo site serve`
 (with Nix, `nix develop` first gives Typst, Rust and Node),

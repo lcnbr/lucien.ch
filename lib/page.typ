@@ -2,11 +2,13 @@
 #import "base.typ": shell
 #import "state.typ": current, check-draft, draft-banner
 #import "util.typ": plain
+#import "links.typ": backlinks
 
 // `heading` replaces the title as the visible heading (the CV shows the name);
 // `actions` go beside the meta line and `aside` beside the heading (see
 // `shell` in base.typ).
-#let page(title: none, summary: none, heading: auto, meta: none, actions: none, aside: none, draft: false, body) = context {
+#let page(title: none, summary: none, heading: auto, meta: none, actions: none, aside: none, draft: false,
+  archive-vault: none, archive-folder: "", body) = context {
   check-draft(draft)
   let here = current.get()
   [#metadata((
@@ -17,10 +19,12 @@
     summary: summary,
     tags: (),
     draft: draft,
+    ..if archive-vault != none { (archive-vault: archive-vault, archive-folder: archive-folder) },
   )) <page-meta>]
   shell(title: plain(title), description: summary, heading: if heading == auto { title } else { heading }, kind: "page", meta: meta, actions: actions, aside: aside, {
     draft-banner(draft)
     html.elem("article", attrs: ("data-pagefind-body": ""), body)
+    if here != none and here.at("section", default: none) == "notes" { backlinks(here.slug) }
   })
 }
 
