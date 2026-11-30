@@ -1,7 +1,8 @@
 #import "/lib/post.typ": post
 #import "/lib/figures.typ": diagram-frame
 #import "/data/posts/2026-11-30-topt-and-collinear-singularities/dis.typ": dis-setup
-#import "/data/posts/2026-11-30-topt-and-collinear-singularities/figures.typ": cut-orderings, regular-vertices
+#import "/data/posts/2026-11-30-topt-and-collinear-singularities/figures.typ": cut-orderings, regular-vertices, rep, rep-bar, rep-block
+#import "/data/posts/2026-11-30-topt-and-collinear-singularities/pinch.typ": k0-pinch, kt-pinch
 
 #show: post.with(
   title: [Reading collinear singularities in time-ordered perturbation theory],
@@ -45,6 +46,8 @@ line 3. Their energies are
 $ E_1 &= abs(bold(P) - bold(k)), & E_2 &= abs(bold(P) + bold(q) - bold(k)), \
   E_3 &= abs(bold(P) + bold(q)), & E_4 &= abs(bold(k)). $
 
+#rep-bar()
+
 A physical cut specifies which particles make up the final state. The factor
 on that slice becomes $2 pi$ times a delta function of its energy gap.
 Denominators to the left keep $+i 0$. Those to the right belong to the
@@ -53,20 +56,33 @@ conjugate amplitude and carry $-i 0$.
 = Move the cut across one vertex
 
 Keep $A B C D$ fixed. Cut between $B$ and $C$ first. This is the *real cut*
-$f'$. Quark 2 and gluon 4 cross it, so $P^0 + q^0 = E_2 + E_4$. Look one
-slice to its right, after $C$. Only quark 3 is there. Its factor becomes
+$f'$. #rep([Quark 2 and gluon 4 cross it, so $P^0 + q^0 = E_2 + E_4$. Look one
+slice to its right, after $C$. Only quark 3 is there.], [Quark $P + q - k$ and
+gluon $k$ cross it, so $P^0 + q^0 = abs(bold(P) + bold(q) - bold(k)) +
+abs(bold(k))$. Look one slice to its right, after $C$. Only quark $P + q$ is
+there.]) Its factor becomes
 
-$ 1 / (P^0 + q^0 - E_3 - i 0) = +1 / (E_2 + E_4 - E_3 - i 0). $
+#rep-block(
+  $ 1 / (P^0 + q^0 - E_3 - i 0) = +1 / (E_2 + E_4 - E_3 - i 0). $,
+  $ 1 / (P^0 + q^0 - abs(bold(P) + bold(q)) - i 0) = +1 / (abs(bold(P) + bold(q) - bold(k)) + abs(bold(k)) - abs(bold(P) + bold(q)) - i 0). $,
+)
 
-Now slide the cut past $C$. This is the *virtual cut* $f$. Only quark 3
-crosses it, so $P^0 + q^0 = E_3$. The two-particle slice is now to the
+Now slide the cut past $C$. This is the *virtual cut* $f$. #rep([Only quark 3
+crosses it, so $P^0 + q^0 = E_3$.], [Only quark $P + q$ crosses it, so
+$P^0 + q^0 = abs(bold(P) + bold(q))$.]) The two-particle slice is now to the
 left of the cut. Its factor becomes
 
-$ 1 / (P^0 + q^0 - E_2 - E_4 + i 0) = -1 / (E_2 + E_4 - E_3 - i 0). $
+#rep-block(
+  $ 1 / (P^0 + q^0 - E_2 - E_4 + i 0) = -1 / (E_2 + E_4 - E_3 - i 0). $,
+  $ 1 / (P^0 + q^0 - abs(bold(P) + bold(q) - bold(k)) - abs(bold(k)) + i 0) = -1 / (abs(bold(P) + bold(q) - bold(k)) + abs(bold(k)) - abs(bold(P) + bold(q)) - i 0). $,
+)
 
 The minus sign comes from exchanging the energies on the two sides of the
-subtraction. The spatial momenta of 2 and 4 add to that of 3. When 2 and 4
-point in the same direction, their energies add as well. Both cuts then
+subtraction. #rep([The spatial momenta of 2 and 4 add to that of 3. When 2 and
+4 point in the same direction, their energies add as well.], [The spatial
+momenta $bold(P) + bold(q) - bold(k)$ and $bold(k)$ add to $bold(P) +
+bold(q)$. When they point in the same direction, their energies add as well.])
+Both cuts then
 select the same total energy. For an inclusive measurement the two states
 have equal weight in this limit, and their leading outgoing collinear poles
 cancel in the cut sum. Away from the limit the cuts sample different energies
@@ -91,10 +107,13 @@ measurement weight, is evaluated at the value of $q^0$ selected by that cut.
 Go back to the first slice, immediately after $A$. The quark and gluon
 there have total spatial momentum $bold(P)$, and their energy factor is
 
-$ 1 / (P^0 - E_1 - E_4 + i 0). $
+#rep-block(
+  $ 1 / (P^0 - E_1 - E_4 + i 0). $,
+  $ 1 / (P^0 - abs(bold(P) - bold(k)) - abs(bold(k)) + i 0). $,
+)
 
 If they point in the direction of $bold(P)$ and both have nonzero energy,
-then $E_1+E_4=P^0$. This is the incoming collinear configuration. At fixed
+then #rep($E_1 + E_4 = P^0$, $abs(bold(P) - bold(k)) + abs(bold(k)) = P^0$). This is the incoming collinear configuration. At fixed
 longitudinal sharing, the energy gap vanishes quadratically in transverse
 momentum. In four dimensions the transverse measure times a single such pole
 scales as $(dif abs(bold(k)_perp)) / abs(bold(k)_perp)$ when the coefficient
@@ -115,7 +134,7 @@ $ (z P + q)^2 = 2 z P dot q + q^2 = 0 quad ==> quad z = hat(x). $
 
 At any fixed $0 < hat(x) < 1$, the real cut can reach the incoming collinear
 pole and the virtual cut has zero support. The missing degenerate state is
-on the *incoming* side. It consists of quark 1 and gluon 4 coming in together
+on the *incoming* side. It consists of #rep([quark 1 and gluon 4], [quark $P - k$ and gluon $k$]) coming in together
 with total momentum $P$. The guide $i'$ marks where that initial cut would
 pass. Keeping $f'$ fixed and adding this state supplies the missing
 initial-state contribution at interior $hat(x)$. In the usual fixed-parton
@@ -131,7 +150,10 @@ create an on-shell quark–antiquark pair. The two spatial momenta on the
 quark line differ by $bold(q)$. The triangle inequality and the spacelike
 photon give
 
-$ E_1 + E_2 >= abs(bold(q)) > abs(q^0). $
+#rep-block(
+  $ E_1 + E_2 >= abs(bold(q)) > abs(q^0). $,
+  $ abs(bold(P) - bold(k)) + abs(bold(P) + bold(q) - bold(k)) >= abs(bold(q)) > abs(q^0). $,
+)
 
 Even in the collinear configuration that saturates the first inequality, the
 second stays strict. At the other end of this ordering, all three internal
@@ -142,10 +164,46 @@ carry their positive energy away. Neither slice can develop a pole.
 
 The same inspection works with the time direction reversed. In #box[CAB | D],
 three lines *leave* $C$ with no external source of energy. On the next slice
-the virtual cut fixes $E_3=P^0+q^0$, leaving the gap $-q^0-E_1-E_2$.
+the virtual cut fixes #rep($E_3 = P^0 + q^0$, $abs(bold(P) + bold(q)) = P^0 + q^0$), leaving the gap #rep($-q^0 - E_1 - E_2$, $-q^0 - abs(bold(P) - bold(k)) - abs(bold(P) + bold(q) - bold(k))$).
 The same spacelike bound keeps it negative. This is what makes the four
 terms regular in both finite-energy collinear limits. The obstruction can
 be read at a vertex before doing the spatial loop integral.
+
+= Seeing the pinch
+
+A vanishing denominator does not automatically obstruct integration: if the
+contour can bend into the complex plane without crossing a pole, the
+singularity is harmless. TOPT exposes genuine *pinches* at two levels—first in
+the loop energy $k^0$, and then in the remaining spatial momentum $bold(k)$.
+
+In the virtual cut $f$, the gluon and incoming-quark propagators put poles on
+opposite sides of the real $k^0$ axis: #rep($k^0 = E_4 - i 0$, $k^0 = abs(bold(k)) - i 0$)
+below and #rep($k^0 = P^0 - E_1 + i 0$, $k^0 = P^0 - abs(bold(P) - bold(k)) + i 0$)
+above. Their real-axis separation is literally the TOPT energy gap
+#rep($P^0 - E_1 - E_4 + i 0$, $P^0 - abs(bold(P) - bold(k)) - abs(bold(k)) + i 0$).
+For $0 < k_parallel < P^0$, taking $k_perp -> 0$ drives these two opposite-side
+poles together onto the real axis and traps the $k^0$ contour. Outside that
+interval ($k_parallel > P^0$ or $k_parallel < 0$), the two poles that collide
+lie on the *same* side of the real axis—no pinch forms, the contour bends
+around them, and the TOPT denominator stays strictly negative.
+
+#k0-pinch()
+
+After $k^0$ is integrated out, a two-particle TOPT gap
+#rep($E_"in" - E_2 - E_4 + i 0$, $E_"in" - abs(bold(P) + bold(q) - bold(k)) - abs(bold(k)) + i 0$)
+vanishes on a surface in spatial momentum space whose gradient is
+$nabla_(bold(k))(#rep($E_2 + E_4$, $abs(bold(P) + bold(q) - bold(k)) + abs(bold(k))$)) = hat(bold(Q))_4 - hat(bold(Q))_2$.
+At a *normal threshold* ($s > 0$, #rep($E_"in" > E_3$, $E_"in" > abs(bold(P) + bold(q))$)),
+this surface is a smooth ellipsoid where the two particle directions differ, so
+the gradient is nonzero. In the complex $k_perp$ plane, the two roots sit at
+finite separation on opposite sides of the real axis and the contour threads
+cleanly between them. Sending #rep($E_"in" -> E_3$, $E_"in" -> abs(bold(P) + bold(q))$)
+($s -> 0$) collapses the ellipsoid onto the collinear segment where
+$hat(bold(Q))_4 = hat(bold(Q))_2$. The gradient vanishes, the gap becomes
+quadratic in $k_perp$, and both poles converge on $k_perp = 0$ from opposite
+sides, pinching the transverse contour as well.
+
+#kt-pinch()
 
 = Further reading
 

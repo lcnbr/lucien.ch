@@ -1,3 +1,37 @@
+.topt-rep-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4em .75em;
+  margin: 1.1em 0;
+  padding: .55em .8em;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  font-family: var(--sans);
+  font-size: var(--step--1);
+}
+.topt-rep-label {font-weight: 700}
+.topt-rep-note {color: var(--muted)}
+.topt-rep-switch {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  vertical-align: middle;
+}
+.topt-rep-switch label {display: inline-flex; align-items: center; cursor: pointer}
+.topt-rep-switch input {position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none}
+.topt-rep-switch span {
+  font: 700 var(--step--2)/1 var(--sans);
+  letter-spacing: .08em;
+  padding: .35em .65em;
+  border-radius: 999px;
+  color: var(--muted);
+  transition: color 120ms, background-color 160ms;
+}
+.topt-rep-switch label:hover span {color: var(--fg)}
+.topt-rep-switch label:has(input:checked) span {color: var(--bg); background: var(--fg)}
+.topt-rep-switch label:has(input:focus-visible) span {outline: 2px solid var(--accent); outline-offset: 1px}
 .topt-widget {
   --topt-cut: #087568;
   --topt-first: #754494;
@@ -8,6 +42,13 @@
 }
 @media (prefers-color-scheme: dark) {
   .topt-widget {--topt-cut: #7ecfc3; --topt-first: #d4a8e9}
+}
+.topt-widget .topt-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .5em 1.2em;
 }
 .topt-widget .topt-controls {
   display: flex;
@@ -20,6 +61,7 @@
 }
 .topt-widget .topt-controls legend {font-weight: 700; padding: 0; margin-bottom: .2em}
 .topt-widget label {display: inline-flex; gap: .33em; align-items: center}
+.topt-widget .topt-rep-switch label {gap: 0}
 .topt-widget input {accent-color: var(--accent); margin: 0}
 .topt-widget .topt-legend {display: flex; flex-wrap: wrap; gap: .1em .9em; margin: .7em 0 .2em; font-size: var(--step--1)}
 .topt-widget .topt-hint, .topt-widget .topt-initial-control {margin: .5em 0; font-size: var(--step--1)}
@@ -31,8 +73,10 @@
 .topt-widget .topt-graph {display: block; width: 100%; height: auto; margin: 0 auto; max-width: 30rem; overflow: visible}
 .topt-widget .topt-proof {margin: .7em 0}
 .topt-widget .topt-factors {width: max-content; max-width: 100%; margin: .35em auto; font-size: var(--step--1)}
+.topt-widget .topt-factors.rep-lmb {overflow-x: auto}
 .topt-widget .topt-factor {display: flex; align-items: center; gap: .15em; padding-block: .12em}
 .topt-widget .topt-factor > math {math-style: normal; font-size: 1rem}
+.topt-widget .topt-factors.rep-lmb .topt-factor > math {font-size: clamp(.72rem, 1.85vw, .84rem)}
 .topt-widget .product-sign {min-width: 1.1em; color: var(--fg)}
 .topt-widget .cut-factor {color: var(--topt-cut)}
 .topt-widget .out-factor, .topt-widget .gap-1 {color: var(--topt-second)}
@@ -45,20 +89,26 @@
 .topt-widget .topt-graph text {fill: currentColor}
 .topt-widget .topt-graph .vtx-label {font: 11px var(--sans)}
 .topt-widget .topt-graph .edge-label {font: italic 14px var(--serif); paint-order: stroke; stroke: var(--bg); stroke-width: 2.6}
-.topt-widget .topt-graph .cut-label, .topt-widget .topt-graph .initial-name {font: italic 15px var(--serif)}
+.topt-widget .topt-graph .edge-label.lmb-edge {font-size: 11.5px; stroke-width: 3}
+.topt-widget .topt-graph .cut-label, .topt-widget .topt-graph .initial-name {font: italic 15px var(--serif), "STIX Two Math"}
 .topt-widget .topt-graph .cut-label {fill: var(--topt-cut)}
+.topt-widget .topt-graph .cut-label.rep-lmb {font-size: 13px}
 .topt-widget .topt-graph .initial-name {fill: var(--topt-first)}
 .topt-widget .topt-graph .band {fill: currentColor; opacity: .14}
 .topt-widget .topt-graph .guide {stroke: currentColor; stroke-width: 1}
 .topt-widget .topt-graph .vertex-ring {stroke: currentColor; stroke-width: 1.8; fill: none}
 .topt-widget .topt-graph .crossing {fill: currentColor; stroke: var(--bg); stroke-width: 1}
 .topt-widget .topt-graph .flow {font: 700 12px var(--sans)}
-.topt-widget .topt-graph .signed-gap {font: 15px var(--serif)}
-.topt-widget .topt-graph .explanation {font: 11px var(--sans)}
-.topt-widget .fixed, .topt-widget .initial-cut {display: none}
+.topt-widget .topt-graph .signed-gap {font: 15px var(--serif), "STIX Two Math"}
+.topt-widget .topt-graph .signed-gap.signed-gap-lmb {font-size: 13px}
+.topt-widget .topt-graph .explanation {font: 11px var(--sans), "STIX Two Math"}
+article:not(:has(.topt-rep-bar [data-rep="lmb"]:checked)) .topt-prose.rep-lmb {display: none}
+article:has(.topt-rep-bar [data-rep="lmb"]:checked) .topt-prose.rep-emr {display: none}
+.topt-widget:not(:has([data-rep="lmb"]:checked)) .rep-lmb {display: none}
+.topt-widget:has([data-rep="lmb"]:checked) .rep-emr {display: none}
+.topt-gallery:not(:has([data-fixed]:checked)) .fixed {display: none}
 .topt-gallery:has([data-fixed]:checked) .on-cut {display: none}
-.topt-gallery:has([data-fixed]:checked) .fixed {display: block}
-.topt-gallery:has([data-initial]:checked) .initial-cut {display: inline}
+.topt-gallery:not(:has([data-initial]:checked)) .initial-cut {display: none}
 .topt-regular:has([data-show-order="0"]:checked) .topt-proof:not([data-order="0"]),
 .topt-regular:has([data-show-order="1"]:checked) .topt-proof:not([data-order="1"]),
 .topt-regular:has([data-show-order="2"]:checked) .topt-proof:not([data-order="2"]),
@@ -66,4 +116,85 @@
 @media (max-width: 32rem) {
   .topt-widget .topt-grid {grid-template-columns: 1fr}
   .topt-widget .topt-graph {max-width: 22rem}
+}
+.topt-pinch .topt-presets {display: flex; flex-wrap: wrap; gap: .35em; align-items: center}
+.topt-pinch .topt-preset {
+  font: 700 var(--step--2)/1.1 var(--sans);
+  padding: .42em .75em;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+  transition: border-color 120ms, background-color 120ms;
+}
+.topt-pinch .topt-preset:hover {border-color: var(--fg); background: var(--tint)}
+.topt-pinch .topt-sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5em 1.2em;
+  margin: .75em 0 .6em;
+  font-size: var(--step--1);
+}
+@media (max-width: 32rem) {
+  .topt-pinch .topt-sliders {grid-template-columns: 1fr}
+}
+.topt-pinch .topt-slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .2em .6em;
+  align-items: center;
+}
+.topt-pinch .topt-slider-name {font-weight: 700}
+.topt-pinch .topt-slider input[type="range"] {grid-column: 1 / -1; width: 100%; accent-color: var(--accent)}
+.topt-pinch .topt-slider output {font-variant-numeric: tabular-nums; color: var(--muted); font-family: var(--mono); font-size: .88em}
+.topt-pinch .topt-pinch-pair {display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9em; margin: .4em 0}
+.topt-pinch .topt-pinch-pane {min-width: 0; border: 1px solid var(--rule); border-radius: var(--radius); padding: .5em .55em .3em}
+.topt-pinch .topt-pinch-head {font-size: var(--step--1); font-weight: 700; text-align: center; margin-bottom: .2em}
+.topt-pinch .topt-pinch-svg {display: block; width: 100%; height: auto; overflow: visible}
+.topt-pinch .topt-pinch-status {
+  margin-top: .5em;
+  padding: .45em .7em;
+  border-radius: var(--radius);
+  background: var(--tint);
+  font-size: var(--step--1);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.topt-pinch .pinch-badge {color: var(--topt-cut)}
+.topt-pinch .pinch-badge.is-pinch {color: var(--topt-first)}
+.topt-pinch .pinch-zone {fill: var(--topt-first); opacity: .07}
+.topt-pinch .pinch-axis {stroke: var(--rule); stroke-width: 1.2}
+.topt-pinch .pinch-axis-label {fill: var(--muted); font: italic 11.5px var(--serif), "STIX Two Math"}
+.topt-pinch .pinch-tick {fill: var(--muted); font: 11px var(--sans), "STIX Two Math"}
+.topt-pinch .pinch-contour {fill: none; stroke: var(--topt-second); stroke-width: 2.2; stroke-linecap: round}
+.topt-pinch .pinch-contour.pinched {stroke: var(--topt-first)}
+.topt-pinch .pinch-contour-arrow {stroke: var(--topt-second); stroke-width: 1.8}
+.topt-pinch .pinch-contour-arrow-head {fill: var(--topt-second)}
+.topt-pinch .pinch-contour-arrow.pinched {stroke: var(--topt-first)}
+.topt-pinch .pinch-contour-arrow.pinched-head {fill: var(--topt-first)}
+.topt-pinch .pinch-gap-bar {stroke: var(--topt-first); stroke-width: 3.6; stroke-linecap: round; opacity: .55}
+.topt-pinch .pinch-ring {fill: none; stroke: var(--topt-first); stroke-width: 1.8; stroke-dasharray: 3 2.5}
+.topt-pinch .pinch-squeeze {stroke: var(--topt-first); stroke-width: 1.4}
+.topt-pinch .pinch-squeeze-head {fill: var(--topt-first)}
+.topt-pinch .pinch-stem {stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 2; opacity: .65}
+.topt-pinch .pinch-leader {stroke: var(--muted); stroke-width: .9; opacity: .6}
+.topt-pinch circle.pole-gluon {fill: var(--topt-cut); stroke: var(--bg); stroke-width: 1.4}
+.topt-pinch circle.pole-quark {fill: var(--topt-first); stroke: var(--bg); stroke-width: 1.4}
+.topt-pinch circle.pole-gluon.muted, .topt-pinch circle.pole-quark.muted {fill: var(--bg); stroke-width: 1.8}
+.topt-pinch circle.pole-gluon.muted {stroke: var(--topt-cut)}
+.topt-pinch circle.pole-quark.muted {stroke: var(--topt-first)}
+.topt-pinch text.pinch-pole-label {font: 12px var(--serif), "STIX Two Math"; paint-order: stroke; stroke: var(--bg); stroke-width: 2.8}
+.topt-pinch text.pinch-pole-label.pole-gluon {fill: var(--topt-cut)}
+.topt-pinch text.pinch-pole-label.pole-quark {fill: var(--topt-first)}
+.topt-pinch text.pinch-pole-label.muted {opacity: .72}
+.topt-pinch .pinch-ellipse {fill: color-mix(in srgb, var(--topt-cut) 8%, transparent); stroke: var(--topt-cut); stroke-width: 2}
+.topt-pinch .pinch-segment {stroke: var(--topt-first); stroke-width: 3.4; stroke-linecap: round}
+.topt-pinch .pinch-slice {stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 4 3}
+.topt-pinch .pinch-focus {fill: var(--fg)}
+.topt-pinch .pinch-grad {stroke: var(--topt-second); stroke-width: 1.8}
+.topt-pinch .pinch-grad-head {fill: var(--topt-second)}
+.topt-pinch .pinch-grad-label {fill: var(--topt-second); font: 700 12px var(--serif), "STIX Two Math"}
+@media (max-width: 32rem) {
+  .topt-pinch .topt-pinch-pair {grid-template-columns: 1fr}
 }

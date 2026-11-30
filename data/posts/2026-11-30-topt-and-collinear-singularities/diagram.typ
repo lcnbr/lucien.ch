@@ -13,12 +13,65 @@
   "CAB|D": ((144, 80), (106, 104), (148, 174), (28, 86)),
   "CBA|D": ((156, 80), (63, 106), (148, 174), (41, 83)),
 )
+#let lmb-edges = ("P−k", "P+q−k", "P+q", "k")
+#let lmb-label-positions = (
+  "AB|CD": ((88, 64), (178, 109), (224, 175), (42, 102)),
+  "ABC|D": ((88, 64), (166, 102), (212, 168), (42, 102)),
+  "BA|CD": ((61, 57), (105, 130), (224, 175), (171, 99)),
+  "BAC|D": ((61, 57), (105, 130), (212, 168), (171, 99)),
+  "AB|DC": ((49, 76), (187, 130), (224, 149), (237, 103)),
+  "ACB|D": ((113, 56), (140, 99), (187, 176), (29, 99)),
+  "BA|DC": ((94, 73), (111, 124), (257, 165), (245, 102)),
+  "BCA|D": ((105, 56), (36, 121), (187, 176), (171, 87)),
+  "CAB|D": ((125, 73), (105, 102), (172, 155), (29, 87)),
+  "CBA|D": ((175, 73), (101, 121), (172, 155), (42, 84)),
+)
 #let proofs = (
-  B: ("B", "Both quark lines emerge at B", "q⁰ − (E₁ + E₂) < 0", "|q⁰| < |𝐪| ≤ E₁ + E₂"),
-  C: ("C", "All three lines start at C", "−(E₂ + E₃ + E₄) < 0", "No external line supplies energy at C."),
-  ABD: ("C", "All three lines end at C", "−(E₂ + E₃ + E₄) < 0", "No external line takes energy away at C."),
-  AC: ("B", "Both quark lines end at B", "−q⁰ − (E₁ + E₂) < 0", "|q⁰| < |𝐪| ≤ E₁ + E₂"),
-  BC: ("A", "P and lines 1 and 4 all end at A", "−(P⁰ + E₁ + E₄) < 0", "All three bring positive energy into A."),
+  B: (
+    "B",
+    "Both quark lines emerge at B",
+    "q⁰ − (E₁ + E₂) < 0",
+    "|q⁰| < |𝐪| ≤ E₁ + E₂",
+    "Both quark lines emerge at B",
+    "q⁰ − (|𝐏−𝐤| + |𝐏+𝐪−𝐤|) < 0",
+    "|q⁰| < |𝐪| ≤ |𝐏−𝐤| + |𝐏+𝐪−𝐤|",
+  ),
+  C: (
+    "C",
+    "All three lines start at C",
+    "−(E₂ + E₃ + E₄) < 0",
+    "No external line supplies energy at C.",
+    "All three lines start at C",
+    "−(|𝐏+𝐪−𝐤| + |𝐏+𝐪| + |𝐤|) < 0",
+    "No external line supplies energy at C.",
+  ),
+  ABD: (
+    "C",
+    "All three lines end at C",
+    "−(E₂ + E₃ + E₄) < 0",
+    "No external line takes energy away at C.",
+    "All three lines end at C",
+    "−(|𝐏+𝐪−𝐤| + |𝐏+𝐪| + |𝐤|) < 0",
+    "No external line takes energy away at C.",
+  ),
+  AC: (
+    "B",
+    "Both quark lines end at B",
+    "−q⁰ − (E₁ + E₂) < 0",
+    "|q⁰| < |𝐪| ≤ E₁ + E₂",
+    "Both quark lines end at B",
+    "−q⁰ − (|𝐏−𝐤| + |𝐏+𝐪−𝐤|) < 0",
+    "|q⁰| < |𝐪| ≤ |𝐏−𝐤| + |𝐏+𝐪−𝐤|",
+  ),
+  BC: (
+    "A",
+    "P and lines 1 and 4 all end at A",
+    "−(P⁰ + E₁ + E₄) < 0",
+    "All three bring positive energy into A.",
+    "P, P−k, and k all end at A",
+    "−(P⁰ + |𝐏−𝐤| + |𝐤|) < 0",
+    "All three bring positive energy into A.",
+  ),
 )
 
 // SVG numbers use the ASCII minus; Typst formats negative values with U+2212.
@@ -99,13 +152,14 @@
     (mix(a, c, h).first(), mix(a, c, t).last())
   }
   let physical = if cut == 2 { "f′" } else { "f" }
-  let cut-energy = if cut == 2 { "P⁰ + q⁰ = E₂ + E₄" } else { "P⁰ + q⁰ = E₃" }
+  let cut-energy-emr = if cut == 2 { "P⁰ + q⁰ = E₂ + E₄" } else { "P⁰ + q⁰ = E₃" }
+  let cut-energy-lmb = if cut == 2 { "P⁰ + q⁰ = |𝐏+𝐪−𝐤| + |𝐤|" } else { "P⁰ + q⁰ = |𝐏+𝐪|" }
   let gaps = range(1, 4).filter(i => i != cut)
-  let description = "Time order " + order.clusters().join(", ") + ". Cut " + physical + " after " + term.at(cut - 1) + ", " + cut-energy + "."
+  let description = "Time order " + order.clusters().join(", ") + ". Cut " + physical + " after " + term.at(cut - 1) + ", " + cut-energy-emr + "."
   if annotate {
     for i in gaps {
       let proof = proofs.at(order.slice(0, i).clusters().sorted().join())
-      description += " " + proof.slice(1).join(". ") + "."
+      description += " " + proof.slice(1, 4).join(". ") + "."
     }
   }
   html.elem("svg", attrs: (class: "topt-graph", role: "img", "aria-label": description,
@@ -126,8 +180,13 @@
       })
     }
     line((sx(cut), 24), (sx(cut), 204), class: "physical-cut")
-    label(sx(cut), 219, if annotate { physical + " · " + cut-energy } else { physical }, "cut-label",
-      anchor: if annotate and cut == 3 { "end" } else { "middle" })
+    let cut-anchor = if annotate and cut == 3 { "end" } else { "middle" }
+    if annotate {
+      label(sx(cut), 219, physical + " · " + cut-energy-emr, "cut-label rep-emr", anchor: cut-anchor)
+      label(sx(cut), 219, physical + " · " + cut-energy-lmb, "cut-label rep-lmb", anchor: cut-anchor)
+    } else {
+      label(sx(cut), 219, physical, "cut-label", anchor: cut-anchor)
+    }
     quark((4, a.last()), a)
     for edge in edges.slice(0, 3) { quark(point(edge.first()), point(edge.last())) }
     quark(d, (296, d.last()))
@@ -141,7 +200,10 @@
     label(calc.max(7, q.first()), q.last() - 9, "q", "edge-label")
     label(d.first() + 17, d.last() + 21, "q", "edge-label")
     for (i, p) in label-positions.at(term).enumerate() {
-      label(..p, str(i + 1), "edge-label")
+      label(..p, str(i + 1), "edge-label rep-emr")
+    }
+    for (i, p) in lmb-label-positions.at(term).enumerate() {
+      label(..p, lmb-edges.at(i), "edge-label lmb-edge rep-lmb")
     }
     for (v, y) in rows {
       dot(point(v), 7.8, "vtx")
@@ -166,9 +228,16 @@
           let rule-y = if i == 0 { 0 } else { 234 }
           let anchor = if i == 0 { "start" } else { "end" }
           line((x, rule-y), (slice-x, rule-y), class: "guide")
-          label(x, y, proof.at(1), "flow", anchor: anchor)
-          label(x, y + 18, proof.at(2), "signed-gap", anchor: anchor)
-          label(x, y + 34, proof.at(3), "explanation", anchor: anchor)
+          html.elem("g", attrs: (class: "rep-emr"), {
+            label(x, y, proof.at(1), "flow", anchor: anchor)
+            label(x, y + 18, proof.at(2), "signed-gap", anchor: anchor)
+            label(x, y + 34, proof.at(3), "explanation", anchor: anchor)
+          })
+          html.elem("g", attrs: (class: "rep-lmb"), {
+            label(x, y, proof.at(4), "flow", anchor: anchor)
+            label(x, y + 18, proof.at(5), "signed-gap signed-gap-lmb", anchor: anchor)
+            label(x, y + 34, proof.at(6), "explanation", anchor: anchor)
+          })
         })
       }
     }
