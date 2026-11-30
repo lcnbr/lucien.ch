@@ -32,6 +32,7 @@
 .topt-widget .topt-proof {margin: .7em 0}
 .topt-widget .topt-factors {width: max-content; max-width: 100%; margin: .35em auto; font-size: var(--step--1)}
 .topt-widget .topt-factor {display: flex; align-items: center; gap: .15em; padding-block: .12em}
+.topt-widget .topt-factor > math {math-style: normal; font-size: 1rem}
 .topt-widget .product-sign {min-width: 1.1em; color: var(--fg)}
 .topt-widget .cut-factor {color: var(--topt-cut)}
 .topt-widget .out-factor, .topt-widget .gap-1 {color: var(--topt-second)}

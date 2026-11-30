@@ -21,7 +21,8 @@
   BC: ("A", "P and lines 1 and 4 all end at A", "−(P⁰ + E₁ + E₄) < 0", "All three bring positive energy into A."),
 )
 
-#let n(value) = str(calc.round(value, digits: 2))
+// SVG numbers use the ASCII minus; Typst formats negative values with U+2212.
+#let n(value) = str(calc.round(value, digits: 2)).replace("−", "-")
 #let hypot(x, y) = calc.sqrt(x * x + y * y)
 #let coord(point) = point.map(n).join(",")
 #let line(a, b, class: none) = html.elem("line", attrs: (
