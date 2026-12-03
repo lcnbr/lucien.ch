@@ -37,3 +37,6 @@
 #for a in manifest.assets {
   asset(a.out, read(a.path, encoding: none))
 }
+
+// Self-contained browser presentation, authored in Typst.
+#document("talks/bottom-quark-asymmetry/index.html", include "talks/bottom-quark-asymmetry.typ")
