@@ -39,4 +39,4 @@
 }
 
 // Self-contained browser presentation, authored in Typst.
-#document("talks/bottom-quark-asymmetry/index.html", include "talks/bottom-quark-asymmetry.typ")
+#document("talks/bottom-quark-asymmetry/index.html", include "talks/heavy-quark-afb/deck.typ")
