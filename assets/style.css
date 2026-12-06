@@ -15,6 +15,7 @@
 @font-face { font-family: "Atkinson"; src: url("fonts/AtkinsonHyperlegible-700-italic.woff2") format("woff2"); font-weight: 700; font-style: italic; font-display: swap; }
 
 :root {
+  color-scheme: light dark;
   --fg: #1d1d1f;
   --muted: #6b6b70;
   --bg: #fdfcf9;
@@ -36,11 +37,20 @@
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --seedling: #8a6d00; --budding: #3c7d2a; --evergreen: #1b6b52; --draft: #9a3412;
 }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fg: #e8e6e1; --muted: #9a9893; --bg: #16161a; --accent: #8db8ea; --rule: #2c2c31;
+  --seedling: #d6b44a; --budding: #8cc77a; --evergreen: #6fcfae; --draft: #f0a060;
+}
+:root[data-theme="dark"] :is(.diagram, .svg-math) svg { filter: invert(0.92) hue-rotate(180deg); }
 @media (prefers-color-scheme: dark) {
-  :root { --fg: #e8e6e1; --muted: #9a9893; --bg: #16161a; --accent: #8db8ea; --rule: #2c2c31;
-          --seedling: #d6b44a; --budding: #8cc77a; --evergreen: #6fcfae; --draft: #f0a060; }
+  :root:not([data-theme="light"]) {
+    --fg: #e8e6e1; --muted: #9a9893; --bg: #16161a; --accent: #8db8ea; --rule: #2c2c31;
+    --seedling: #d6b44a; --budding: #8cc77a; --evergreen: #6fcfae; --draft: #f0a060;
+  }
   /* Typst frames are drawn in black; invert them on dark backgrounds. */
-  .diagram svg, .svg-math svg { filter: invert(0.92) hue-rotate(180deg); }
+  :root:not([data-theme="light"]) :is(.diagram, .svg-math) svg { filter: invert(0.92) hue-rotate(180deg); }
 }
 
 * { box-sizing: border-box; }
@@ -204,7 +214,8 @@ a.quiet:hover { color: var(--accent); }
 
 /* Raster and scanned figures keep a white plate in dark mode too. */
 img.plate { max-width: 100%; height: auto; background: #fff; border-radius: var(--radius); padding: var(--space-1); }
-@media (prefers-color-scheme: dark) { img.plate { filter: brightness(0.92); } }
+:root[data-theme="dark"] img.plate { filter: brightness(0.92); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) img.plate { filter: brightness(0.92); } }
 .subfigs { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: var(--space-3); align-items: center; }
 @media (max-width: 600px) { .subfigs { grid-template-columns: repeat(min(var(--cols, 4), 2), minmax(0, 1fr)); } }
 
@@ -358,13 +369,23 @@ html.editing .edit-tab { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { html, .edit-dock, .edit-tab { transition: none; } }
 
 
-/* Search (search.js): a header button and an overlay with live results. */
-.search-open svg { width: 0.95em; height: 0.95em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-.search-open {
-  padding: 0.15em 0.35em 0.15em 0.6em; border: 1px solid var(--rule); border-radius: 999px;
-  background: transparent; color: var(--muted); font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 0.5em;
+/* Search (search.js) and light/dark toggle (theme.js): header controls. */
+.header-tools { display: inline-flex; align-items: center; gap: var(--space-2); }
+.search-open svg, .theme-toggle svg { width: 0.95em; height: 0.95em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.search-open, .theme-toggle {
+  border: 1px solid var(--rule); border-radius: 999px;
+  background: transparent; color: var(--muted); font: inherit; cursor: pointer; display: inline-flex; align-items: center;
 }
-.search-open:hover { color: var(--accent); border-color: var(--accent); }
+.search-open { padding: 0.15em 0.35em 0.15em 0.6em; gap: 0.5em; }
+.theme-toggle { padding: 0.45em; justify-content: center; }
+.search-open:hover, .theme-toggle:hover { color: var(--accent); border-color: var(--accent); }
+.theme-toggle .icon-sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+:root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-toggle .icon-sun { display: block; }
+  :root:not([data-theme="light"]) .theme-toggle .icon-moon { display: none; }
+}
 .search-open kbd, .search-dialog kbd {
   font: 0.72em/1 var(--sans); padding: 0.3em 0.45em; border-radius: 6px;
   background: color-mix(in srgb, var(--fg) 7%, transparent); color: var(--muted);
@@ -394,8 +415,8 @@ html.editing .edit-tab { opacity: 0; pointer-events: none; }
 .search-note { margin: 0; padding: 0.55rem 1.1rem; border-top: 1px solid var(--rule); color: var(--muted); font: 0.78rem/1.4 var(--sans); }
 @media (max-width: 600px) {
   .search-open kbd, .search-open .search-label { display: none; }
-  .search-open { padding: 0.4em; }
-  /* Phones: search and the logo on the first row, the sections on the second. */
+  .search-open, .theme-toggle { padding: 0.4em; }
+  /* Phones: search/theme and the logo on the first row, the sections on the second. */
   .site-header { flex-wrap: wrap; gap: var(--space-2) var(--space-3); padding-top: var(--space-3); padding-bottom: 0; }
   .site-header nav { display: contents; }
   .site-header::after { content: ""; flex-basis: 100%; order: 2; }
@@ -408,8 +429,11 @@ html.editing .edit-tab { opacity: 0; pointer-events: none; }
 .comments { margin-top: var(--space-6); padding-top: var(--space-2); border-top: 2px solid var(--fg); }
 .comments h2 { margin-bottom: var(--space-3); }
 /* giscus styles its own frame, but set the basics too so it never shows the
-   browser's default bordered 300×150 box while loading. */
-.comments iframe { display: block; width: 100%; min-height: 150px; border: 0; background: transparent; color-scheme: normal; }
+   browser's default bordered 300×150 box while loading, and match its
+   light/dark color-scheme so the browser keeps the iframe canvas transparent. */
+.comments iframe { display: block; width: 100%; min-height: 150px; border: 0; background: transparent; color-scheme: light dark; }
+:root[data-theme="light"] .comments iframe { color-scheme: light; }
+:root[data-theme="dark"] .comments iframe { color-scheme: dark; }
 
 /* CV (content/pages/cv.typ): both languages on the page; the EN/FR switch in
    the meta line under the title shows one. */

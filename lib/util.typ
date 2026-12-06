@@ -12,9 +12,10 @@
   else { "" }
 }
 
-// Parse "YYYY-MM-DD" (or a full ISO timestamp) into a datetime.
+// Parse "YYYY-MM-DD" (or a full ISO timestamp, or pass through a datetime).
 #let parse-date(s) = {
-  if s == none { return none }
+  if s == none or s == "" { return none }
+  if type(s) == datetime { return s }
   let p = s.slice(0, 10).split("-").map(int)
   datetime(year: p.at(0), month: p.at(1), day: p.at(2))
 }

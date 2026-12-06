@@ -1,11 +1,12 @@
 #import "/lib/post.typ": post
 #import "/lib/figures.typ": diagram-frame
-#import "/data/posts/2026-11-30-topt-and-collinear-singularities/dis.typ": dis-setup
-#import "/data/posts/2026-11-30-topt-and-collinear-singularities/figures.typ": cut-orderings, regular-vertices, rep, rep-bar, rep-block
-#import "/data/posts/2026-11-30-topt-and-collinear-singularities/pinch.typ": k0-pinch, kt-pinch
+#import "/data/posts/topt-and-collinear-singularities/dis.typ": dis-setup
+#import "/data/posts/topt-and-collinear-singularities/figures.typ": cut-orderings, regular-vertices, rep, rep-bar, rep-block
+#import "/data/posts/topt-and-collinear-singularities/pinch.typ": k0-pinch, kt-pinch
 
 #show: post.with(
   title: [Reading collinear singularities in time-ordered perturbation theory],
+  date: "2026-11-30",
   summary: "Follow one gluon through a deep-inelastic scattering diagram. Moving the final-state cut reveals an outgoing pole that cancels and an incoming pole that survives.",
   tags: ("qft", "qcd"),
 )

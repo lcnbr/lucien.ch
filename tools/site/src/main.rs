@@ -278,7 +278,7 @@ fn build_cv_pdfs(root: &Path, dist: &Path) -> Result<()> {
 fn write_cors_headers(dist: &Path) -> Result<()> {
     use std::io::Write;
     let mut f = fs::OpenOptions::new().create(true).append(true).open(dist.join("_headers"))?;
-    for path in ["/assets/giscus.css", "/assets/fonts/*"] {
+    for path in ["/assets/giscus.css", "/assets/giscus-light.css", "/assets/giscus-dark.css", "/assets/fonts/*"] {
         write!(f, "{path}\n  Access-Control-Allow-Origin: *\n")?;
     }
     Ok(())

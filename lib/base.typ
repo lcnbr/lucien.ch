@@ -50,11 +50,21 @@
         html.a(href: n.href, aria-current: if path == n.href { "page" } else { true }, n.label)
       } else { html.a(href: n.href, n.label) }
     }
-    // Opens the search overlay (assets/search.js); also Ctrl/⌘ K or "/".
-    html.button(class: "search-open", type: "button", aria-label: "Search", {
-      html.elem("svg", attrs: (viewBox: "0 0 24 24", "aria-hidden": "true"), html.elem("path", attrs: (d: "M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Zm5.3-2.2L21 21")))
-      html.span(class: "search-label", "Search")
-      html.elem("kbd", attrs: (class: "search-key"), "⌘K")
+    html.span(class: "header-tools", {
+      // Opens the search overlay (assets/search.js); also Ctrl/⌘ K or "/".
+      html.button(class: "search-open", type: "button", aria-label: "Search", {
+        html.elem("svg", attrs: (viewBox: "0 0 24 24", "aria-hidden": "true"), html.elem("path", attrs: (d: "M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Zm5.3-2.2L21 21")))
+        html.span(class: "search-label", "Search")
+        html.elem("kbd", attrs: (class: "search-key"), "⌘K")
+      })
+      // Light/dark mode toggle (assets/theme.js).
+      html.button(class: "theme-toggle", type: "button", aria-label: "Toggle color theme", {
+        html.elem("svg", attrs: (class: "icon-moon", viewBox: "0 0 24 24", "aria-hidden": "true"), html.elem("path", attrs: (d: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z")))
+        html.elem("svg", attrs: (class: "icon-sun", viewBox: "0 0 24 24", "aria-hidden": "true"), {
+          html.elem("circle", attrs: (cx: "12", cy: "12", r: "4"))
+          html.elem("path", attrs: (d: "M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"))
+        })
+      })
     })
   })
   html.a(class: "site-title", href: "/", aria-label: site.title, logo())
@@ -109,12 +119,15 @@
       for f in ("Literata-Regular", "AtkinsonHyperlegible-700") {
         html.elem("link", attrs: (rel: "preload", href: "/assets/fonts/" + f + ".woff2", "as": "font", type: "font/woff2", crossorigin: ""))
       }
+      // Apply a saved light/dark choice before first paint to avoid a flash.
+      html.script("try{const t=localStorage.getItem(\"theme\");if(t===\"light\"||t===\"dark\")document.documentElement.dataset.theme=t}catch{}")
       html.link(rel: "stylesheet", href: "/assets/style.css")
       html.link(rel: "icon", type: "image/svg+xml", href: "/assets/favicon.svg")
       html.link(rel: "alternate", type: "application/rss+xml", title: site.title, href: "/feed.xml")
       if kind in ("note", "index") { html.script(src: "/assets/graph.js", defer: true, "") }
       html.script(src: "/assets/hover.js", defer: true, "")
       html.script(src: "/assets/search.js", defer: true, "")
+      html.script(src: "/assets/theme.js", defer: true, "")
       html.script(src: "/assets/mark.js", defer: true, "")
       // Every page with a source file can be edited (not the tag pages).
       context if source-of(current.get()) != none { html.script(src: "/assets/edit.js", defer: true, "") }

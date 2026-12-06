@@ -211,6 +211,15 @@ async function saveOne({ path, text, base }) {
   return { commit: j.commit.sha, blobs: new Map([[path, j.content.sha]]) };
 }
 
+async function deleteOne(path, base) {
+  const r = await gh(repoPath("/contents/" + path.split("/").map(encodeURIComponent).join("/")), {
+    method: "DELETE",
+    body: JSON.stringify({ message: "Delete " + path, sha: base, branch }),
+    headers: { "Content-Type": "application/json" },
+  });
+  return (await r.json()).commit.sha;
+}
+
 function save() {
   if (current && drafts.has(current)) return saveFiles([current]);
 }
@@ -663,6 +672,8 @@ const typstColours = syntaxHighlighting(HighlightStyle.define([
 function refreshDirty() {
   const dirty = drafts.has(current);
   ui.save.disabled = !dirty || !!savingPaths.size;
+  $("delete").hidden = !isDeletable(current);
+  $("delete").disabled = !isDeletable(current) || !!savingPaths.size;
   $("save-together").hidden = drafts.size < 2;
   $("save-together").disabled = !!savingPaths.size;
   if (savingPaths.has(current)) setStatus("Saving…", "busy");
@@ -691,7 +702,7 @@ function place(path) {
   if (path === "content/garden/index.typ") return { slug: "garden", url: "/garden/" };
   if (path === "content/notes/index.typ") return { slug: "notes", url: "/notes/" };
   if ((m = path.match(/^content\/notes\/([^/]+)\/([^/]+)\.typ$/))) return { slug: `notes-${m[1]}-${m[2]}`, url: `/notes/${m[1]}/${m[2]}/` };
-  if ((m = path.match(/^content\/posts\/\d{4}-\d{2}-\d{2}-([^/]+)\.typ$/))) return { slug: m[1], url: `/blog/${m[1]}/` };
+  if ((m = path.match(/^content\/posts\/([^/]+)\.typ$/))) return { slug: m[1], url: `/blog/${m[1]}/` };
   if ((m = path.match(/^content\/garden\/([^/]+)\.typ$/))) return { slug: m[1], url: `/garden/${m[1]}/` };
   if ((m = path.match(/^content\/pages\/([^/]+)\.typ$/))) return { slug: m[1], url: `/${m[1]}/` };
   if (path === "content/research/index.typ") return { slug: "research", url: "/research/" };
@@ -705,9 +716,12 @@ function urlFor(path) {
 }
 
 const isPage = p => p.startsWith("content/") && p.endsWith(".typ");
+const isBlogPost = path => /^content\/posts\/(?!index\.typ$)[^/]+\.typ$/.test(path);
 const isGardenNote = path => /^content\/garden\/(?!index\.typ$)[^/]+\.typ$/.test(path);
 const isArchivedNote = path => /^content\/notes\/[^/]+\/[^/]+\.typ$/.test(path);
+const isStandalonePage = path => /^content\/pages\/[^/]+\.typ$/.test(path);
 const isNote = path => isGardenNote(path) || isArchivedNote(path);
+const isDeletable = path => !!path && (isBlogPost(path) || isGardenNote(path) || isArchivedNote(path) || isStandalonePage(path));
 
 function noteName(path) {
   const compiledTitle = files.get(path)?.compiledTitle;
@@ -764,7 +778,7 @@ async function open(path) {
     return;
   }
   if (seq !== openSeq) return;
-  if (current) {
+  if (current && files.has(current)) {
     const previous = files.get(current);
     previous.state = view.state;
     previous.scrollTop = view.scrollDOM.scrollTop;
@@ -882,6 +896,7 @@ function fileEntries() {
   return [...files.keys()].filter(path => TEXT_EXT.test(path)).map(path => {
     let group = path.startsWith("lib/") ? "Library" : "Data";
     if (isArchivedNote(path)) group = "Archived notes";
+    else if (isBlogPost(path)) group = "Blog posts";
     else if (isPage(path)) group = isGardenNote(path) ? "Garden notes" : "Other pages";
     else if (folder && path.startsWith(folder) && path.endsWith(".typ")) group = "Figures for this page";
     return { path, group, title: isPage(path) ? noteName(path) : path.split("/").pop(),
@@ -999,7 +1014,7 @@ const TEMPLATES = {
     const prelude = new Set(['#import "/lib/note.typ": note', '#import "/lib/links.typ": n', ...imports]);
     return [...prelude].join("\n") + `\n\n#show: note.with(\n  title: [${t}],\n  summary: "",\n  status: "seedling",\n  tags: (),\n${draft ? "  draft: true,\n" : ""})\n\n`;
   },
-  post: (t) => `#import "/lib/post.typ": post\n#import "/lib/links.typ": n\n#import "/lib/figures.typ": diagram-frame\n\n#show: post.with(\n  title: [${t}],\n  summary: "",\n  tags: (),\n)\n\n`,
+  post: (t, date) => `#import "/lib/post.typ": post\n#import "/lib/links.typ": n\n#import "/lib/figures.typ": diagram-frame\n\n#show: post.with(\n  title: [${t}],\n  date: "${date}",\n  summary: "",\n  tags: (),\n)\n\n`,
   page: (t) => `#import "/lib/page.typ": page\n\n#show: page.with(title: [${t}])\n\n`,
 };
 function slugify(title) {
@@ -1014,13 +1029,112 @@ $("new-dialog").addEventListener("close", async () => {
   const kind = $("new-kind").value, slug = $("new-slug").value, title = $("new-title").value.replace(/[\[\]]/g, "");
   if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) { setStatus("Slug must be lowercase letters, digits and dashes", "error"); return; }
   const today = new Date().toISOString().slice(0, 10);
-  const path = kind === "post" ? `content/posts/${today}-${slug}.typ` : kind === "note" ? `content/garden/${slug}.typ` : `content/pages/${slug}.typ`;
+  const path = kind === "post" ? `content/posts/${slug}.typ` : kind === "note" ? `content/garden/${slug}.typ` : `content/pages/${slug}.typ`;
   if (files.has(path)) { open(path); return; }
   files.set(path, { sha: null, text: "", saved: "", loaded: true });
-  rememberDraft(path, TEMPLATES[kind](title));
+  rememberDraft(path, kind === "post" ? TEMPLATES.post(title, today) : TEMPLATES[kind](title));
   await open(path);
   if (current !== path) return;
   view.dispatch({ selection: { anchor: view.state.doc.length } }); view.focus();
+});
+
+const deleteDialog = $("delete-dialog");
+let pendingDelete = null;
+function openDeleteDialog() {
+  if (savingPaths.size || !isDeletable(current)) return;
+  const path = current, f = files.get(path);
+  if (!f) return;
+  const localOnly = f.sha === null;
+  if (!localOnly && snapshot) {
+    setStatus("Editing the built-in copy. Open the live site with a GitHub token to delete files.", "dirty");
+    return;
+  }
+  if (!localOnly && !store.token) { openSettings(); return; }
+  pendingDelete = path;
+  const title = noteName(path);
+  $("delete-summary").textContent = localOnly
+    ? `Discard unsaved draft “${title}” (${path})?`
+    : `Delete “${title}” (${path}) from branch ${branch} on GitHub?`;
+  $("confirm-delete").textContent = localOnly ? "Discard draft" : "Delete";
+  const slug = slugOf(path);
+  const refs = slug ? backlinksTo(pageSources(), path, slug).map(({ path: p }) => ({ path: p, title: noteName(p) })) : [];
+  refs.sort((a, b) => a.title.localeCompare(b.title) || a.path.localeCompare(b.path));
+  $("delete-warning").hidden = refs.length === 0;
+  $("delete-backlinks").replaceChildren(...refs.map(({ path: refPath, title: refTitle }) => {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.textContent = refTitle; btn.title = refPath;
+    btn.onclick = async () => {
+      pendingDelete = null;
+      deleteDialog.close("cancel");
+      await open(refPath);
+      if (current !== refPath) return;
+      const [hit] = backlinksTo([[refPath, view.state.doc.toString()]], null, slug);
+      if (hit) view.dispatch({ selection: { anchor: hit.from }, scrollIntoView: true });
+      view.focus();
+    };
+    return btn;
+  }));
+  deleteDialog.returnValue = "";
+  deleteDialog.showModal();
+}
+
+async function removeDeletedFile(path) {
+  rememberDraft(path, undefined);
+  files.delete(path);
+  openFiles.delete(path);
+  changedSources.delete(path);
+  otherPages.delete(path);
+  for (const entry of files.values()) if (entry.linkedFrom?.path === path) delete entry.linkedFrom;
+  try { lsp?.workspace?.closeFile(LSP_ROOT + path); } catch {}
+  const fallbackIndex = isBlogPost(path) ? "content/posts/index.typ"
+    : isGardenNote(path) ? "content/garden/index.typ"
+    : isArchivedNote(path) ? "content/notes/index.typ"
+    : "content/index.typ";
+  const next = [...openFiles].pop()
+    ?? (files.has(fallbackIndex) ? fallbackIndex : null)
+    ?? [...files.keys()].filter(isPage).sort()[0];
+  current = null;
+  if (pageMain === path) pageMain = null;
+  if (next) {
+    await open(next);
+  } else {
+    renderOpenFiles();
+    refreshDirty();
+  }
+}
+
+$("delete").addEventListener("click", openDeleteDialog);
+deleteDialog.addEventListener("close", async () => {
+  const path = pendingDelete;
+  pendingDelete = null;
+  if (deleteDialog.returnValue !== "delete" || !path || current !== path || savingPaths.size) return;
+  const f = files.get(path);
+  if (!f) return;
+  const name = path.split("/").pop();
+  if (f.sha === null) {
+    await removeDeletedFile(path);
+    setStatus("Discarded draft " + name);
+    return;
+  }
+  savingPaths.add(path);
+  refreshDirty();
+  setStatus("Deleting…", "busy");
+  let message, kind = "";
+  try {
+    await loadFile(path);
+    const base = draftBases.get(path)?.sha ?? f.sha;
+    if (!base) throw new Error("missing GitHub blob SHA for " + path);
+    const commit = await deleteOne(path, base);
+    savingPaths.clear();
+    await removeDeletedFile(path);
+    message = "Deleted " + name + " · commit " + commit.slice(0, 7);
+  } catch (e) {
+    savingPaths.clear();
+    refreshDirty();
+    message = "Couldn’t delete " + path + ": " + e.message;
+    kind = "error";
+  }
+  setStatus(message, kind);
 });
 
 // An extraction moves Typst source verbatim. Inspect the actual syntax tree so

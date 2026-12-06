@@ -1,6 +1,7 @@
 #import "/lib/post.typ": post
 #show: post.with(
   title: [Predicting the heavy-quark forward–backward asymmetry],
+  date: "2026-12-03",
   summary: "From a validated top-pair benchmark to N³LO predictions for massive top and bottom quarks with GammaLoop.",
   tags: ("qcd", "electroweak"),
 )

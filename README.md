@@ -31,7 +31,7 @@ applies a small MathML fix-up (see below).
 | Kind | File | URL |
 | --- | --- | --- |
 | Home page | `content/index.typ` (the lists are generated, see `lib/indexes.typ`) | `/` |
-| Blog post | `content/posts/YYYY-MM-DD-slug.typ` | `/blog/slug/` |
+| Blog post | `content/posts/slug.typ` | `/blog/slug/` |
 | Blog and garden front pages | `content/posts/index.typ`, `content/garden/index.typ` | `/blog/`, `/garden/` |
 | Garden note | `content/garden/slug.typ` | `/garden/slug/` |
 | Archived note | `content/notes/<vault>/slug.typ` | `/notes/<vault>/slug/` |
@@ -43,7 +43,7 @@ applies a small MathML fix-up (see below).
 #import "/lib/links.typ": n
 #import "/lib/figures.typ": diagram-frame, svg-math
 
-#show: post.with(title: [My post], summary: "One line for lists and RSS.", tags: ("qft",))
+#show: post.with(title: [My post], date: "2026-12-06", summary: "One line for lists and RSS.", tags: ("qft",))
 
 Inline $a^2 + b^2 = c^2$, display math, and a link to #n(<berry-phase>)[a note].
 ```

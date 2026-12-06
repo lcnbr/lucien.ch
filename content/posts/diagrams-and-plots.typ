@@ -6,6 +6,7 @@
 
 #show: post.with(
   title: [Diagrams and plots],
+  date: "2026-11-27",
   summary: "Commutative diagrams and a Feynman diagram with fletcher, data plots with lilaq, all as inline SVG.",
   tags: ("meta", "typst"),
 )

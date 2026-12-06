@@ -4,6 +4,7 @@
 
 #show: post.with(
   title: [A very easily editable blog, with typst],
+  date: "2026-11-27",
   summary: "I created this blog / personal site, so that editing / creating is really easy",
   tags: ("meta", "typst"),
 )

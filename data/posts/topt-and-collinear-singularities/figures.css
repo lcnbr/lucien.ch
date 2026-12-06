@@ -40,8 +40,9 @@
   text-align: left;
   font-family: var(--sans);
 }
+:root[data-theme="dark"] .topt-widget {--topt-cut: #7ecfc3; --topt-first: #d4a8e9}
 @media (prefers-color-scheme: dark) {
-  .topt-widget {--topt-cut: #7ecfc3; --topt-first: #d4a8e9}
+  :root:not([data-theme="light"]) .topt-widget {--topt-cut: #7ecfc3; --topt-first: #d4a8e9}
 }
 .topt-widget .topt-controls-row {
   display: flex;

@@ -18,15 +18,15 @@
 #let metas() = query(<page-meta>).map(m => m.value)
 // Drafts only exist in the private drafts build; there they are listed with a badge.
 #let is-draft(m) = m.at("draft", default: false)
-#let posts() = metas().filter(m => m.kind == "post").sorted(key: m => m.date).rev()
+#let posts() = metas().filter(m => m.kind == "post").sorted(key: m => m.at("date", default: "")).rev()
 #let notes() = metas().filter(m => m.kind == "note").sorted(key: m => m.at("updated", default: "")).rev()
 
 #let draft-badge(m) = if is-draft(m) { html.span(class: "draft-badge", "draft"); [ ] }
 
 #let post-item(m) = html.li({
+  let d = parse-date(m.at("date", default: none))
   draft-badge(m)
-  html.time(datetime: parse-date(m.date), fmt-date(parse-date(m.date)))
-  [ ]
+  if d != none { html.time(datetime: d, fmt-date(d)); [ ] }
   link(label(m.slug), m.title)
   if m.summary != none { html.p(class: "summary", m.summary) }
 })
@@ -137,9 +137,9 @@
 #let rss() = {
   let ps = posts().filter(m => not is-draft(m))
   let items = ps.slice(0, calc.min(20, ps.len())).map(m => {
-    let d = parse-date(m.date)
+    let d = parse-date(m.at("date", default: none))
     let url = site.url + m.url
-    "<item><title>" + xml-escape(m.title-text) + "</title><link>" + url + "</link><guid>" + url + "</guid>" + "<pubDate>" + d.display("[weekday repr:short], [day] [month repr:short] [year] 00:00:00 +0000") + "</pubDate>" + if m.summary != none { "<description>" + xml-escape(m.summary) + "</description>" } else { "" } + "</item>"
+    "<item><title>" + xml-escape(m.title-text) + "</title><link>" + url + "</link><guid>" + url + "</guid>" + if d != none { "<pubDate>" + d.display("[weekday repr:short], [day] [month repr:short] [year] 00:00:00 +0000") + "</pubDate>" } else { "" } + if m.summary != none { "<description>" + xml-escape(m.summary) + "</description>" } else { "" } + "</item>"
   })
   "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<rss version=\"2.0\"><channel><title>" + xml-escape(site.title) + "</title><link>" + site.url + "/</link><description>" + xml-escape(site.description) + "</description>" + items.join() + "</channel></rss>\n"
 }

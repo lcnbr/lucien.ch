@@ -30,13 +30,13 @@
       data-lang: site.lang,
       data-loading: "lazy",
     ))
-    // The theme (assets/giscus.css) must be an absolute URL, and it comes
+    // The theme (assets/giscus*.css) must be an absolute URL, and it comes
     // from whichever host serves this page, so branch previews use their
-    // own copy. It follows the OS light/dark setting, like style.css.
+    // own copy. Matches the active theme (manual override or OS setting).
     html.script(
-      "{const c=document.currentScript.previousElementSibling,s=document.createElement(\"script\");"
+      "{const c=document.currentScript.previousElementSibling,s=document.createElement(\"script\"),t=document.documentElement.dataset.theme;"
       + "for(const a of c.attributes)if(a.name.startsWith(\"data-\"))s.setAttribute(a.name,a.value);"
-      + "s.dataset.theme=new URL(\"/assets/giscus.css\",location.href).href;"
+      + "s.dataset.theme=new URL(t===\"light\"?\"/assets/giscus-light.css\":t===\"dark\"?\"/assets/giscus-dark.css\":\"/assets/giscus.css\",location.href).href;"
       + "s.src=\"https://giscus.app/client.js\";s.crossOrigin=\"anonymous\";s.async=true;c.after(s)}"
     )
   })

@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Edit · Lucien</title>
+  <script>
+    (() => {
+      const apply = t => { if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+      try { apply(localStorage.getItem("theme")); } catch {}
+      addEventListener("storage", e => { if (e.key === "theme") apply(e.newValue); });
+    })();
+  </script>
   <link rel="stylesheet" href="editor.css">
   <link rel="stylesheet" href="quick-switcher.css">
   <script type="importmap">
@@ -23,6 +30,7 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/></symbol>
     <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></symbol>
     <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
   </svg>
@@ -40,6 +48,7 @@
       </button>
       <button id="new" type="button" class="icon" disabled title="New page"><svg><use href="#i-plus"/></svg></button>
       <span class="spacer"></span>
+      <button id="delete" type="button" class="icon danger" hidden title="Delete page"><svg><use href="#i-trash"/></svg></button>
       <button id="settings" type="button" class="icon" title="GitHub access"><svg><use href="#i-gear"/></svg></button>
       <button id="save" type="button" class="primary" disabled title="Save (Ctrl/⌘ S)">Save</button>
       <button id="close" type="button" class="icon" title="Close editor (Esc)"><svg><use href="#i-close"/></svg></button>
@@ -123,6 +132,21 @@
       <menu>
         <button id="split-cancel" value="cancel" type="button">Cancel</button>
         <button value="ok" type="submit" class="primary">Extract note</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-heading">
+    <form method="dialog">
+      <h2 id="delete-heading">Delete page</h2>
+      <p id="delete-summary"></p>
+      <div id="delete-warning" class="delete-warning" hidden>
+        <p>Other pages still link here and will fail the build unless updated:</p>
+        <div id="delete-backlinks"></div>
+      </div>
+      <menu>
+        <button value="cancel" type="submit">Cancel</button>
+        <button id="confirm-delete" value="delete" type="submit" class="danger">Delete</button>
       </menu>
     </form>
   </dialog>

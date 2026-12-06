@@ -14,7 +14,6 @@ use serde_json::{json, Value};
 
 use crate::util;
 
-static DATED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\d{4}-\d{2}-\d{2})-(.+)$").unwrap());
 static TEMPLATE_CALL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A#show:\s*(?:post|note|page)\.with\(").unwrap());
 static DRAFT_ARG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"draft\s*:\s*true").unwrap());
 static LABEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<([A-Za-z_][\w:.-]*)>").unwrap());
@@ -25,7 +24,6 @@ pub struct Page {
     pub path: String,
     pub out: String,
     pub url: String,
-    pub date: Option<String>,
     pub created: String,
     pub updated: String,
     pub draft: bool,
@@ -234,37 +232,29 @@ fn research_place(rel: &Path) -> (String, String) {
     }
 }
 
-/// Slug, URL base (no slashes; empty for the home page) and, for a post, the
-/// date of a content file, from its section and its path in that section's
-/// folder. content/index.typ is the home page (slug "home"), and index.typ in
-/// posts/ and garden/ is the blog's or the garden's front page (slug "blog",
-/// "garden"); their lists are generated (lib/indexes.typ).
-fn place(section: &str, rel: &Path) -> Result<(String, String, Option<String>)> {
+/// Slug and URL base (no slashes; empty for the home page) of a content file,
+/// from its section and its path in that section's folder. content/index.typ
+/// is the home page (slug "home"), and index.typ in posts/ and garden/ is the
+/// blog's or the garden's front page (slug "blog", "garden"); their lists are
+/// generated (lib/indexes.typ).
+fn place(section: &str, rel: &Path) -> Result<(String, String)> {
     let stem = rel.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     Ok(match (section, stem.as_str()) {
-        ("home", _) => ("home".into(), String::new(), None),
-        ("posts", "index") => ("blog".into(), "blog".into(), None),
-        ("garden", "index") => ("garden".into(), "garden".into(), None),
-        ("notes", _) if rel == Path::new("index.typ") => ("notes".into(), "notes".into(), None),
+        ("home", _) => ("home".into(), String::new()),
+        ("posts", "index") => ("blog".into(), "blog".into()),
+        ("garden", "index") => ("garden".into(), "garden".into()),
+        ("notes", _) if rel == Path::new("index.typ") => ("notes".into(), "notes".into()),
         ("notes", _) => {
             let vault = rel.parent().and_then(Path::to_str).unwrap_or_default();
             if !valid_slug(vault) || !valid_slug(&stem) {
                 bail!("expected content/notes/<vault>/<slug>.typ, got {}", rel.display());
             }
-            (format!("notes-{vault}-{stem}"), format!("notes/{vault}/{stem}"), None)
+            (format!("notes-{vault}-{stem}"), format!("notes/{vault}/{stem}"))
         }
-        ("posts", _) => {
-            let Some(c) = DATED.captures(&stem) else {
-                bail!("post {} must be named YYYY-MM-DD-slug.typ", rel.display());
-            };
-            (c[2].to_string(), format!("blog/{}", &c[2]), Some(c[1].to_string()))
-        }
-        ("garden", _) => (stem.clone(), format!("garden/{stem}"), None),
-        ("pages", _) => (stem.clone(), stem, None),
-        _ => {
-            let (slug, base) = research_place(rel);
-            (slug, base, None)
-        }
+        ("posts", _) => (stem.clone(), format!("blog/{stem}")),
+        ("garden", _) => (stem.clone(), format!("garden/{stem}")),
+        ("pages", _) => (stem.clone(), stem),
+        _ => research_place(rel),
     })
 }
 
@@ -301,7 +291,7 @@ impl Manifest {
             );
         }
         for (section, dir, path) in sources {
-            let (slug, base, post_date) = place(section, path.strip_prefix(&dir)?)?;
+            let (slug, base) = place(section, path.strip_prefix(&dir)?)?;
             if !valid_slug(&slug) {
                 bail!("{}: slug '{slug}' must be lowercase letters, digits and dashes", path.display());
             }
@@ -321,7 +311,6 @@ impl Manifest {
                 continue;
             }
             let (created, updated) = git_dates(root, &path).unzip();
-            let fallback = || post_date.clone().unwrap_or_else(|| today.clone());
             let (out, url) = if base.is_empty() {
                 ("index.html".to_string(), "/".to_string())
             } else {
@@ -331,9 +320,8 @@ impl Manifest {
                 path: format!("/{}", util::rel(&path, root)),
                 out,
                 url,
-                created: created.unwrap_or_else(fallback),
-                updated: updated.unwrap_or_else(fallback),
-                date: post_date,
+                created: created.unwrap_or_else(|| today.clone()),
+                updated: updated.unwrap_or_else(|| today.clone()),
                 slug,
                 section,
                 draft,
@@ -368,7 +356,6 @@ impl Manifest {
                 "path": p.path,
                 "out": p.out,
                 "url": p.url,
-                "date": p.date,
                 "created": p.created,
                 "updated": p.updated,
                 "draft": p.draft,
@@ -443,19 +430,18 @@ mod tests {
     #[test]
     fn places() {
         let at = |section, rel| place(section, Path::new(rel)).unwrap();
-        assert_eq!(at("home", "index.typ"), ("home".into(), "".into(), None));
-        assert_eq!(at("posts", "index.typ"), ("blog".into(), "blog".into(), None));
-        assert_eq!(at("posts", "2026-11-27-math.typ"), ("math".into(), "blog/math".into(), Some("2026-11-27".into())));
-        assert_eq!(at("garden", "index.typ"), ("garden".into(), "garden".into(), None));
-        assert_eq!(at("garden", "berry-phase.typ"), ("berry-phase".into(), "garden/berry-phase".into(), None));
-        assert_eq!(at("notes", "index.typ"), ("notes".into(), "notes".into(), None));
+        assert_eq!(at("home", "index.typ"), ("home".into(), "".into()));
+        assert_eq!(at("posts", "index.typ"), ("blog".into(), "blog".into()));
+        assert_eq!(at("posts", "math.typ"), ("math".into(), "blog/math".into()));
+        assert_eq!(at("garden", "index.typ"), ("garden".into(), "garden".into()));
+        assert_eq!(at("garden", "berry-phase.typ"), ("berry-phase".into(), "garden/berry-phase".into()));
+        assert_eq!(at("notes", "index.typ"), ("notes".into(), "notes".into()));
         assert_eq!(
             at("notes", "physvault/index.typ"),
-            ("notes-physvault-index".into(), "notes/physvault/index".into(), None)
+            ("notes-physvault-index".into(), "notes/physvault/index".into())
         );
         assert!(place("notes", Path::new("physvault/folder/note.typ")).is_err());
-        assert_eq!(at("pages", "blogroll.typ"), ("blogroll".into(), "blogroll".into(), None));
-        assert_eq!(at("research", "msc/intro.typ"), ("msc-intro".into(), "research/msc/intro".into(), None));
-        assert!(place("posts", Path::new("notes.typ")).is_err());
+        assert_eq!(at("pages", "blogroll.typ"), ("blogroll".into(), "blogroll".into()));
+        assert_eq!(at("research", "msc/intro.typ"), ("msc-intro".into(), "research/msc/intro".into()));
     }
 }
