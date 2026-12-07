@@ -15,7 +15,6 @@
   const servedShort = shortOf(servedSha);
   const commitUrl = sha => `https://github.com/${repo}/commit/${sha}`;
   const dotEl = document.querySelector(".site-header .ci-dot-link");
-  const tipEl = dotEl && dotEl.querySelector(".ci-tip");
   const root = document.documentElement;
   const CACHE_KEY = `ci.status.${repo}.${branch}`;
   const CACHE_MS = 25000;
@@ -44,7 +43,7 @@
     if (dotEl) {
       dotEl.href = href;
       dotEl.setAttribute("aria-label", tip);
-      if (tipEl) tipEl.textContent = tip;
+      dotEl.dataset.tip = tip;
       if (reload) {
         dotEl.removeAttribute("target");
         dotEl.removeAttribute("rel");

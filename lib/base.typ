@@ -79,14 +79,14 @@
     let commit-url = "https://github.com/" + repo + "/commit/" + build-info.sha
     html.span(class: "site-brand", {
       html.a(class: "site-title", href: "/", aria-label: site.title, logo())
-      html.a(
+      html.elem("a", attrs: (
         class: "ci-dot-link",
         href: commit-url,
         target: "_blank",
         rel: "noopener",
-        aria-label: "Build " + build-info.short,
-        html.span(class: "ci-tip", "Build " + build-info.short),
-      )
+        "aria-label": "Build " + build-info.short,
+        "data-tip": "Build " + build-info.short,
+      ), "")
     })
   } else {
     html.a(class: "site-title", href: "/", aria-label: site.title, logo())
@@ -144,21 +144,22 @@
       }
       // Apply a saved light/dark choice before first paint to avoid a flash.
       html.script("try{const t=localStorage.getItem(\"theme\");if(t===\"light\"||t===\"dark\")document.documentElement.dataset.theme=t}catch{}")
-      html.link(rel: "stylesheet", href: "/assets/style.css")
+      let v = if build-info != none and build-info.short != "" { "?v=" + build-info.short } else { "" }
+      html.link(rel: "stylesheet", href: "/assets/style.css" + v)
       html.elem("link", attrs: (rel: "icon", href: "/favicon.ico", sizes: "32x32"))
       html.elem("link", attrs: (rel: "icon", type: "image/png", sizes: "32x32", href: "/assets/favicon-32.png", media: "(prefers-color-scheme: light)"))
       html.elem("link", attrs: (rel: "icon", type: "image/png", sizes: "32x32", href: "/assets/favicon-32-dark.png", media: "(prefers-color-scheme: dark)"))
       html.link(rel: "icon", type: "image/svg+xml", href: "/assets/favicon.svg")
       html.elem("link", attrs: (rel: "apple-touch-icon", href: "/assets/apple-touch-icon.png"))
       html.link(rel: "alternate", type: "application/rss+xml", title: site.title, href: "/feed.xml")
-      if kind in ("note", "index") { html.script(src: "/assets/graph.js", defer: true, "") }
-      html.script(src: "/assets/hover.js", defer: true, "")
-      html.script(src: "/assets/search.js", defer: true, "")
-      html.script(src: "/assets/theme.js", defer: true, "")
-      if build-info != none and build-info.sha != "" { html.script(src: "/assets/ci.js", defer: true, "") }
-      html.script(src: "/assets/mark.js", defer: true, "")
+      if kind in ("note", "index") { html.script(src: "/assets/graph.js" + v, defer: true, "") }
+      html.script(src: "/assets/hover.js" + v, defer: true, "")
+      html.script(src: "/assets/search.js" + v, defer: true, "")
+      html.script(src: "/assets/theme.js" + v, defer: true, "")
+      if build-info != none and build-info.sha != "" { html.script(src: "/assets/ci.js" + v, defer: true, "") }
+      html.script(src: "/assets/mark.js" + v, defer: true, "")
       // Every page with a source file can be edited (not the tag pages).
-      context if source-of(current.get()) != none { html.script(src: "/assets/edit.js", defer: true, "") }
+      context if source-of(current.get()) != none { html.script(src: "/assets/edit.js" + v, defer: true, "") }
     })
     html.body(class: kind, context {
       let path = if path != none { path } else {
