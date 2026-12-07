@@ -1,7 +1,10 @@
 // The HTML shell shared by every page: <head>, site header, footer.
 #import "config.typ": site
-#import "state.typ": current
+#import "state.typ": current, preview
 #import "logo.typ": logo-shape, logo-parts
+
+// Build commit metadata emitted by tools/site into build/manifest.json.
+#let build-info = if preview { none } else { json("/build/manifest.json").at("build", default: none) }
 
 // Which header section a path belongs to, and the trail of links above the
 // page heading ("About › Thesis" on a thesis chapter). Sections and the pages
@@ -26,15 +29,19 @@
 }
 
 // The logo (lib/logo.typ) as inline SVG in the text colour, in units of u.
+// The final dot carries .ci-logo-dot so assets/ci.js can tint it with CI state.
 #let logo(class: "logo") = {
   let n(x) = str(calc.round(x, digits: 3))
   let (thick, dot) = (logo-shape.thick, logo-shape.dot)
   let h = calc.max(thick, dot)
   let (parts, len) = logo-parts()
-  let shapes = parts.map(((kind, x, w)) => if kind == "dash" {
+  let last = parts.len() - 1
+  let shapes = parts.enumerate().map(((i, (kind, x, w))) => if kind == "dash" {
     html.elem("rect", attrs: (x: n(x), y: n((h - thick) / 2), width: n(w), height: n(thick), rx: n(thick / 2)))
   } else {
-    html.elem("circle", attrs: (cx: n(x + w / 2), cy: n(h / 2), r: n(w / 2)))
+    let a = (cx: n(x + w / 2), cy: n(h / 2), r: n(w / 2))
+    if i == last { a.insert("class", "ci-logo-dot") }
+    html.elem("circle", attrs: a)
   })
   html.elem("svg", attrs: (class: class, viewBox: "0 0 " + n(len) + " " + n(h), "aria-hidden": "true"), shapes.join())
 }
@@ -67,7 +74,23 @@
       })
     })
   })
-  html.a(class: "site-title", href: "/", aria-label: site.title, logo())
+  if build-info != none and build-info.sha != "" {
+    let repo = site.giscus.repo
+    let commit-url = "https://github.com/" + repo + "/commit/" + build-info.sha
+    html.span(class: "site-brand", {
+      html.a(class: "site-title", href: "/", aria-label: site.title, logo())
+      html.a(
+        class: "ci-dot-link",
+        href: commit-url,
+        target: "_blank",
+        rel: "noopener",
+        aria-label: "Build " + build-info.short,
+        html.span(class: "ci-tip", "Build " + build-info.short),
+      )
+    })
+  } else {
+    html.a(class: "site-title", href: "/", aria-label: site.title, logo())
+  }
 })
 
 // The source file of the page being emitted (its manifest entry, from
@@ -132,6 +155,7 @@
       html.script(src: "/assets/hover.js", defer: true, "")
       html.script(src: "/assets/search.js", defer: true, "")
       html.script(src: "/assets/theme.js", defer: true, "")
+      if build-info != none and build-info.sha != "" { html.script(src: "/assets/ci.js", defer: true, "") }
       html.script(src: "/assets/mark.js", defer: true, "")
       // Every page with a source file can be edited (not the tag pages).
       context if source-of(current.get()) != none { html.script(src: "/assets/edit.js", defer: true, "") }
@@ -179,7 +203,23 @@
           let source = source-of(current.get())
           if source != none { html.a(class: "edit-link", href: "/edit/#" + source, "Edit") }
         })
-        logo()
+        html.span(class: "footer-brand", {
+          if build-info != none and build-info.sha != "" {
+            let repo = site.giscus.repo
+            let commit-url = "https://github.com/" + repo + "/commit/" + build-info.sha
+            html.elem("a", attrs: (
+              class: "ci-hash",
+              href: commit-url,
+              target: "_blank",
+              rel: "noopener",
+              "data-sha": build-info.sha,
+              "data-branch": build-info.branch,
+              "data-repo": repo,
+              title: "Built " + build-info.built,
+            ), build-info.short)
+          }
+          logo()
+        })
       })
     })
   })

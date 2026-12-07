@@ -29,12 +29,20 @@ pub struct Page {
     pub draft: bool,
 }
 
+pub struct BuildInfo {
+    pub sha: String,
+    pub short: String,
+    pub branch: String,
+    pub built: String,
+}
+
 pub struct Manifest {
     pub pages: Vec<Page>,
     /// Slugs of the drafts left out of this build, and the labels they define
     /// (equations, figures, sections), so links into them can be dropped too.
     pub hidden: Vec<String>,
     pub assets: Vec<(String, String)>,
+    pub build: BuildInfo,
 }
 
 fn word(c: char) -> bool {
@@ -186,6 +194,32 @@ fn labels(text: &str) -> impl Iterator<Item = &str> {
             _ => Some(c.get(1).unwrap().as_str()),
         }
     })
+}
+
+fn git_output(root: &Path, args: &[&str]) -> Option<String> {
+    let out = Command::new("git").args(args).current_dir(root).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let s = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    if s.is_empty() { None } else { Some(s) }
+}
+
+impl BuildInfo {
+    fn collect(root: &Path, built: String) -> Self {
+        let sha = std::env::var("GITHUB_SHA")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .or_else(|| git_output(root, &["rev-parse", "HEAD"]))
+            .unwrap_or_default();
+        let short = sha.chars().take(7).collect();
+        let branch = ["DEPLOY_BRANCH", "GITHUB_HEAD_REF", "GITHUB_REF_NAME"]
+            .into_iter()
+            .find_map(|k| std::env::var(k).ok().filter(|s| !s.is_empty()))
+            .or_else(|| git_output(root, &["rev-parse", "--abbrev-ref", "HEAD"]).filter(|s| s != "HEAD"))
+            .unwrap_or_else(|| "main".into());
+        Self { sha, short, branch, built }
+    }
 }
 
 /// First and last commit dates (YYYY-MM-DD) of a file, if it is tracked.
@@ -345,7 +379,8 @@ impl Manifest {
                 assets.push((format!("/{}", util::rel(&file, root)), out));
             }
         }
-        Ok(Self { pages, hidden, assets })
+        let build = BuildInfo::collect(root, today);
+        Ok(Self { pages, hidden, assets, build })
     }
 
     pub fn to_json(&self) -> Value {
@@ -362,6 +397,12 @@ impl Manifest {
             })).collect::<Vec<_>>(),
             "hidden": self.hidden,
             "assets": self.assets.iter().map(|(path, out)| json!({"path": path, "out": out})).collect::<Vec<_>>(),
+            "build": {
+                "sha": self.build.sha,
+                "short": self.build.short,
+                "branch": self.build.branch,
+                "built": self.build.built,
+            },
         })
     }
 }

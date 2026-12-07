@@ -250,6 +250,7 @@ async function saveFiles(paths) {
     }
     const what = paths.length === 1 ? paths[0].split("/").pop() : paths.length + " files";
     message = "Saved " + what + " · commit " + commit.slice(0, 7);
+    if (EMBED) toHost({ type: "committed", sha: commit });
   } catch (e) {
     message = "Couldn’t save " + (paths.length === 1 ? paths[0] : "files together") + ": " + e.message;
     kind = "error";
@@ -1128,6 +1129,7 @@ deleteDialog.addEventListener("close", async () => {
     savingPaths.clear();
     await removeDeletedFile(path);
     message = "Deleted " + name + " · commit " + commit.slice(0, 7);
+    if (EMBED) toHost({ type: "committed", sha: commit });
   } catch (e) {
     savingPaths.clear();
     refreshDirty();

@@ -35,19 +35,19 @@
   --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 1rem; --space-4: 1.5rem; --space-5: 2.5rem; --space-6: 3.5rem;
   --radius: 6px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --seedling: #8a6d00; --budding: #3c7d2a; --evergreen: #1b6b52; --draft: #9a3412;
+  --seedling: #8a6d00; --budding: #3c7d2a; --evergreen: #1b6b52; --draft: #9a3412; --ci-fail: #c4321f;
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --fg: #e8e6e1; --muted: #9a9893; --bg: #16161a; --accent: #8db8ea; --rule: #2c2c31;
-  --seedling: #d6b44a; --budding: #8cc77a; --evergreen: #6fcfae; --draft: #f0a060;
+  --seedling: #d6b44a; --budding: #8cc77a; --evergreen: #6fcfae; --draft: #f0a060; --ci-fail: #f85149;
 }
 :root[data-theme="dark"] :is(.diagram, .svg-math) svg { filter: invert(0.92) hue-rotate(180deg); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --fg: #e8e6e1; --muted: #9a9893; --bg: #16161a; --accent: #8db8ea; --rule: #2c2c31;
-    --seedling: #d6b44a; --budding: #8cc77a; --evergreen: #6fcfae; --draft: #f0a060;
+    --seedling: #d6b44a; --budding: #8cc77a; --evergreen: #6fcfae; --draft: #f0a060; --ci-fail: #f85149;
   }
   /* Typst frames are drawn in black; invert them on dark backgrounds. */
   :root:not([data-theme="light"]) :is(.diagram, .svg-math) svg { filter: invert(0.92) hue-rotate(180deg); }
@@ -115,9 +115,39 @@ th { font: 700 var(--step--1)/1.4 var(--sans); text-align: left; border-bottom-c
   --logo-len: calc((2 * var(--logo-dash) + 4 * var(--logo-dot) + 5 * var(--logo-gap)) * var(--logo-u));
 }
 @media (max-width: 600px) { :root { --logo-u: 8.4px; } }
+.site-brand { position: relative; display: inline-flex; align-items: center; }
 .site-title { display: inline-flex; align-items: center; padding: 0.75rem 0; color: var(--fg); }
 .site-title .logo { flex: none; width: var(--logo-len); height: auto; overflow: visible; fill: currentColor; transition: fill 160ms; }
 .site-title:hover .logo { fill: var(--accent); }
+/* CI / deploy status (assets/ci.js): tints the logo's 4th dot and footer hash. */
+.logo .ci-logo-dot { transition: fill 180ms, opacity 180ms; }
+:root[data-ci="ok"] { --ci-color: var(--budding); }
+:root[data-ci="run"] { --ci-color: var(--seedling); }
+:root[data-ci="new"] { --ci-color: var(--accent); }
+:root[data-ci="fail"] { --ci-color: var(--ci-fail); }
+:root[data-ci] .logo .ci-logo-dot { fill: var(--ci-color); }
+:root[data-ci="run"] .logo .ci-logo-dot { animation: ci-pulse 1.3s ease-in-out infinite; }
+@keyframes ci-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { :root[data-ci="run"] .logo .ci-logo-dot { animation: none; } }
+.ci-dot-link {
+  position: absolute; right: -7px; top: 50%; transform: translateY(-50%);
+  width: 20px; height: 20px; border-radius: 50%;
+  text-decoration: none;
+}
+.ci-dot-link:hover::before, .ci-dot-link:focus-visible::before {
+  content: ""; position: absolute; inset: 1px; border-radius: 50%;
+  border: 1.5px solid var(--ci-color, var(--accent)); opacity: 0.75;
+}
+.ci-tip {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 40;
+  white-space: nowrap; padding: 0.3rem 0.55rem; border-radius: var(--radius);
+  background: var(--bg); color: var(--fg); border: 1px solid var(--rule);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+  font: var(--step--2)/1.35 var(--sans);
+  pointer-events: none; opacity: 0; transform: translateY(-2px);
+  transition: opacity 140ms, transform 140ms;
+}
+.ci-dot-link:hover .ci-tip, .ci-dot-link:focus-visible .ci-tip { opacity: 1; transform: translateY(0); }
 .site-header nav { display: flex; align-items: center; gap: var(--space-4); font-size: 0.95rem; }
 .site-header nav a { color: var(--muted); text-decoration: none; padding: var(--space-1) 0; box-shadow: inset 0 -2px 0 transparent; transition: color 120ms, box-shadow 160ms var(--ease); }
 .site-header nav a:hover { color: var(--fg); }
@@ -136,7 +166,13 @@ th { font: 700 var(--step--1)/1.4 var(--sans); text-align: left; border-bottom-c
 .site-footer > span { white-space: nowrap; }
 .site-footer a { color: var(--muted); text-decoration: none; }
 .site-footer a:hover { color: var(--fg); }
-.site-footer .logo { flex: none; margin-left: auto; width: var(--logo-len); height: auto; overflow: visible; fill: var(--fg); }
+.site-footer .footer-brand { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-3); flex: none; }
+.site-footer .ci-hash {
+  font-family: var(--mono); font-size: var(--step--2); color: var(--ci-color, var(--muted));
+  text-decoration: none; white-space: nowrap;
+}
+.site-footer .ci-hash:hover { text-decoration: underline; color: var(--ci-color, var(--fg)); }
+.site-footer .logo { flex: none; width: var(--logo-len); height: auto; overflow: visible; fill: var(--fg); }
 
 /* Page head (lib/base.typ): trail, heading, meta line. The same on every page. */
 .page-head { margin: var(--space-6) 0 var(--space-5); }
@@ -501,6 +537,7 @@ body:has(#cv-fr:checked) .cv-pdf[lang="fr"] { display: inline-flex; }
 .scroll-mark .halo.dots { stroke-width: calc(var(--logo-dot) * var(--u) + 4px); }
 /* While the mark is out, it stands in for the header and footer logos. */
 html.mark-on:not(.editing) :is(.site-title, .site-footer) .logo { visibility: hidden; }
+html.mark-on:not(.editing) .ci-dot-link { visibility: hidden; pointer-events: none; }
 @media (max-width: 600px) { .lede { font-size: 1.05rem; } }
 /* Phones: a tight U-turn into the footer logo (--turn: its largest radius). */
 @media (max-width: 600px) { .scroll-mark { --inset: 5px; --corner: 14px; --turn: 12px; } }
