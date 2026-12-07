@@ -455,9 +455,9 @@ html.edit-resizing { cursor: col-resize; user-select: none; }
   .page-head { margin: 1.25rem 0 1.25rem; }
   .crumbs { margin-bottom: var(--space-1); }
   .page-head .meta { margin-top: var(--space-2); }
-  .site-footer { gap: var(--space-2); padding-top: 0.85rem; padding-bottom: 1.5rem; }
-  .site-footer .copyright { display: none; }
-  .site-footer nav { gap: var(--space-1) 0.7rem; }
+  .site-footer { gap: var(--space-2); padding-top: 0.75rem; padding-bottom: 1.1rem; font-size: 0.85rem; }
+  .site-footer .copyright, .site-footer .ci-hash { display: none; }
+  .site-footer nav { flex-wrap: nowrap; gap: 0.75rem; }
   .site-footer .footer-brand { gap: 0.6rem; }
   .search-dialog { margin-top: 1rem; max-height: calc(100% - 2rem); }
 }
