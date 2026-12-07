@@ -13,12 +13,9 @@ I've been wanting to have a personal site for a long time. I've always been very
 
  - Typst as the content. I've been a fan of typst the moment I heard of it (4 years now!). It is the modern Latex, better in every way, extensible etc.
  - Static-CMS.  Static sites are great, free to host on many platforms, but there was always some friction to actually producing content. Here I can (and you can) edit in the browser, from anywhere and see it live in the website.
+- An obsidian like digital garden, stored on github #footnote[no need to pay for storage, and you get version control!], that I can access and edit from any device with an internet connection #footnote[I can also have personal, non-public facing notes as drafts].
+- Full support for math. I'm in theoretical physics, so being able to write math easily (typst syntax for math is so refreshing) and it being rendered nicely in the browser using native mathml is also so much cleaner than katex or mathjax.
 
-
-
-Every equation on this page is written in Typst and exported as native MathML.
-No JavaScript renders it; the browser does, with STIX Two Math, the font Typst
-also uses on this site when it draws an equation as an image.#footnote[Firefox has rendered MathML for years; Chromium caught up in version 109, and Safari follows its own WebKit implementation.]
 
 // = Inline and display
 
