@@ -10,8 +10,7 @@
 )
 
 My master's thesis, submitted at ETH Zürich in October 2022 under the supervision of
-Prof. Babis Anastasiou. It is reproduced here chapter by chapter; the typeset original is
-available as a #link(thesis.pdf)[PDF (14 MB)]. All the code used for the thesis is on
+Prof. Babis Anastasiou. You can find the pdf #link(thesis.pdf)[here (14 MB)]. All the code used for the thesis is on
 GitHub at #link("https://github.com/lcnbr/GWAmplitudes")[lcnbr/GWAmplitudes].
 
 = Abstract
