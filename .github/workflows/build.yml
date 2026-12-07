@@ -26,7 +26,7 @@ jobs:
       # hold shell syntax.
       DEPLOY_BRANCH: ${{ github.head_ref || github.ref_name }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # full history: notes show planted/tended dates from git
 
@@ -38,13 +38,13 @@ jobs:
           typst --version
 
       - name: Cache Typst packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/typst/packages
           key: typst-packages-${{ hashFiles('content/**/*.typ', 'lib/**/*.typ') }}
           restore-keys: typst-packages-
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -69,7 +69,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Cache tinymist
         id: tinymist-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: tinymist-web
           key: tinymist-web-${{ steps.tinymist.outputs.version }}
@@ -94,7 +94,7 @@ jobs:
           TINYMIST_PKG: tinymist-web
         run: cargo site build --search --editor
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: site
           path: dist
