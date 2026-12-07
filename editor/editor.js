@@ -178,8 +178,18 @@ async function loadFile(path) {
   try { return await f.loading; } finally { delete f.loading; }
 }
 async function fetchFile(path, f) {
-  const r = await gh(repoPath(`/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(branch)}`),
-    { headers: { Accept: "application/vnd.github.raw" } });
+  const encoded = path.split("/").map(encodeURIComponent).join("/");
+  let r;
+  if (!store.token) {
+    // Public unauthenticated reads use raw.githubusercontent.com so loading
+    // lib/ and data/ doesn't exhaust GitHub's 60 req/hr API rate limit.
+    const raw = await fetch(`https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/${encodeURIComponent(branch)}/${encoded}`).catch(() => null);
+    if (raw && raw.ok) r = raw;
+  }
+  if (!r) {
+    r = await gh(repoPath(`/contents/${encoded}?ref=${encodeURIComponent(branch)}`),
+      { headers: { Accept: "application/vnd.github.raw" } });
+  }
   if (TEXT_EXT.test(path)) { f.text = await r.text(); f.saved = f.text; }
   else f.bytes = new Uint8Array(await r.arrayBuffer());
   f.loaded = true;
@@ -1007,8 +1017,9 @@ $("settings-dialog").addEventListener("close", async () => {
   if (v === "forget") { store.token = ""; setStatus("Token removed from this browser"); }
   if (v !== "ok") return;
   const branchChanged = ($("branch").value.trim() || BUILD.branch) !== branch;
+  const hadToken = !!store.token;
   store.token = $("token").value.trim(); store.branch = $("branch").value.trim() || BUILD.branch;
-  if (branchChanged) location.reload(); else refreshDirty();
+  if (branchChanged || (snapshot && !hadToken && store.token)) location.reload(); else refreshDirty();
 });
 
 const TEMPLATES = {
@@ -1414,6 +1425,10 @@ if (EMBED) window.addEventListener("message", e => {
         if (await loadSnapshot(wanted)) fallbackReason = "page is only in this build";
       } catch (e) { console.warn("[edit] couldn't check the built-in copy:", e); }
     }
+    // Templates and data are small and needed by every page; load them up front.
+    if (!snapshot) {
+      await Promise.all([...files.keys()].filter(p => p.startsWith("lib/") || p.startsWith("data/")).map(loadFile));
+    }
   } catch (e) {
     files.clear();
     fallbackReason = "GitHub: " + e.message;
@@ -1429,8 +1444,6 @@ if (EMBED) window.addEventListener("message", e => {
     if (!files.has(path) && isPage(path)) files.set(path, { sha: null, loaded: true, saved: "", text: "" });
     if (files.has(path)) openFiles.add(path);
   }
-  // Templates and data are small and needed by every page; load them up front.
-  await Promise.all([...files.keys()].filter(p => p.startsWith("lib/") || p.startsWith("data/")).map(loadFile));
   const pages = [...files.keys()].filter(isPage).sort();
   const first = files.has(wanted) && TEXT_EXT.test(wanted) ? wanted : pages.find(isGardenNote) ?? pages[0];
   if (!first) { step(""); setStatus(`No pages to edit on branch "${branch}" (change it under ⚙)`, "error"); return; }
