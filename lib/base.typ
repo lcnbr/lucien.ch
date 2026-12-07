@@ -122,7 +122,11 @@
       // Apply a saved light/dark choice before first paint to avoid a flash.
       html.script("try{const t=localStorage.getItem(\"theme\");if(t===\"light\"||t===\"dark\")document.documentElement.dataset.theme=t}catch{}")
       html.link(rel: "stylesheet", href: "/assets/style.css")
+      html.elem("link", attrs: (rel: "icon", href: "/favicon.ico", sizes: "32x32"))
+      html.elem("link", attrs: (rel: "icon", type: "image/png", sizes: "32x32", href: "/assets/favicon-32.png", media: "(prefers-color-scheme: light)"))
+      html.elem("link", attrs: (rel: "icon", type: "image/png", sizes: "32x32", href: "/assets/favicon-32-dark.png", media: "(prefers-color-scheme: dark)"))
       html.link(rel: "icon", type: "image/svg+xml", href: "/assets/favicon.svg")
+      html.elem("link", attrs: (rel: "apple-touch-icon", href: "/assets/apple-touch-icon.png"))
       html.link(rel: "alternate", type: "application/rss+xml", title: site.title, href: "/feed.xml")
       if kind in ("note", "index") { html.script(src: "/assets/graph.js", defer: true, "") }
       html.script(src: "/assets/hover.js", defer: true, "")

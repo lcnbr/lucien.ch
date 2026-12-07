@@ -23,14 +23,16 @@
   // The editor compiles in a worker only on a cross-origin isolated page.
   // Pages are served isolated only while the edit=1 cookie is set
   // (functions/_middleware.js), since isolation blocks the comments iframe
-  // for readers. So the first Edit sets it and reloads, and the dock opens
-  // after the reload; closing the editor clears it again.
+  // for readers. So Edit sets a one-shot cookie and reloads, and the cookie is
+  // cleared immediately on load so other tabs and later navigations get normal
+  // non-isolated pages where comments work.
   const REOPEN = "edit.reopen";
-  const setCookie = on => { document.cookie = "edit=" + (on ? "1; max-age=86400" : "; max-age=0") + "; path=/; SameSite=Lax"; };
+  const hasCookie = () => /(?:^|;\s*)edit=1(?:;|$)/.test(document.cookie);
+  const setCookie = on => { document.cookie = "edit=" + (on ? "1; max-age=60" : "; max-age=0") + "; path=/; SameSite=Lax"; };
 
-  function open() {
+  function open(fromReopen = false) {
     if (dock) return;
-    if (!self.crossOriginIsolated && !/(?:^|;\s*)edit=1/.test(document.cookie)) {
+    if (!self.crossOriginIsolated && !fromReopen) {
       setCookie(true);
       try { sessionStorage.setItem(REOPEN, "1"); } catch {}
       location.reload();
@@ -97,8 +99,17 @@
     }
   });
 
-  // Reopen the dock after the reload that made this page isolated.
-  try { if (sessionStorage.getItem(REOPEN)) { sessionStorage.removeItem(REOPEN); open(); } } catch {}
+  // Reopen the dock after the reload that made this page isolated, and clear
+  // the one-shot cookie immediately so other tabs/navigations aren't stuck in
+  // COEP isolation (which blocks giscus comments). If a stale edit=1 cookie
+  // isolated a normal page load, clear it and reload once to restore comments.
+  let reopen = false;
+  try { if (sessionStorage.getItem(REOPEN)) { sessionStorage.removeItem(REOPEN); reopen = true; } } catch {}
+  if (hasCookie()) {
+    setCookie(false);
+    if (!reopen && self.crossOriginIsolated) { location.reload(); return; }
+  }
+  if (reopen) open(true);
 
   const wants = e => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
   main.addEventListener("click", e => {
@@ -109,7 +120,7 @@
     }
   });
   link.addEventListener("click", e => { if (wants(e)) { e.preventDefault(); open(); } });
-  tab.addEventListener("click", open);
+  tab.addEventListener("click", () => open());
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && dock) close();
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;

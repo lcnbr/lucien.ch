@@ -37,6 +37,7 @@
 #for a in manifest.assets {
   asset(a.out, read(a.path, encoding: none))
 }
+#asset("favicon.ico", read("assets/favicon.ico", encoding: none))
 
 // Self-contained browser presentation, authored in Typst.
 #document("talks/bottom-quark-asymmetry/index.html", include "talks/heavy-quark-afb/deck.typ")
