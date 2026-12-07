@@ -10,16 +10,6 @@
   const W_KEY = "edit.panelWidth";
   let dock = null, frame = null, published = null;
 
-  // A tab on the right edge, so the editor is one click away from anywhere on the page.
-  const tab = document.createElement("button");
-  tab.type = "button"; tab.className = "edit-tab"; tab.title = "Edit this page (E)";
-  tab.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span>Edit</span>';
-  document.body.append(tab);
-  // On phones the tab is a button over the text, so it only shows in a
-  // browser that has saved a GitHub token in the editor (the author's);
-  // everyone else has the Edit link in the footer.
-  try { if (localStorage.getItem("edit.token")) root.classList.add("edit-author"); } catch {}
-
   // The editor compiles in a worker only on a cross-origin isolated page.
   // Pages are served isolated only while the edit=1 cookie is set
   // (functions/_middleware.js), since isolation blocks the comments iframe
@@ -63,7 +53,6 @@
     const d = dock; dock = null; frame = null;
     if (published) { main.replaceChildren(...published); published = null; }
     setTimeout(() => d.remove(), 400);
-    tab.focus({ preventScroll: true });
   }
 
   function dragToResize(handle) {
@@ -120,7 +109,7 @@
     }
   });
   link.addEventListener("click", e => { if (wants(e)) { e.preventDefault(); open(); } });
-  tab.addEventListener("click", () => open());
+  window.addEventListener("lucien:edit", () => open());
   document.addEventListener("keydown", e => {
     if (e.key === "Escape" && dock) close();
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;

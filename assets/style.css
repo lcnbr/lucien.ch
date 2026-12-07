@@ -391,28 +391,12 @@ html.editing .edit-dock { transform: none; }
 html.edit-resizing, html.edit-resizing .edit-dock { transition: none; }
 html.edit-resizing .edit-dock iframe { pointer-events: none; }
 html.edit-resizing { cursor: col-resize; user-select: none; }
-.edit-tab {
-  position: fixed; right: 0; top: 50%; z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: 12px 8px; border: 0; border-radius: 10px 0 0 10px; cursor: pointer;
-  background: var(--fg); color: var(--bg); font: 700 13px/1 var(--sans); letter-spacing: 0.04em;
-  transform: translate(calc(100% - 6px), -50%); opacity: 0.55; transition: transform 200ms var(--edit-ease), opacity 200ms;
-}
-.edit-tab:hover, .edit-tab:focus-visible { transform: translate(0, -50%); opacity: 1; }
-.edit-tab svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.edit-tab span { writing-mode: vertical-rl; }
-html.editing .edit-tab { opacity: 0; pointer-events: none; }
 @media (max-width: 760px) {
   html.editing { padding-right: 0; padding-bottom: 58vh; }
   .edit-dock { top: auto; left: 0; width: auto; height: 58vh; transform: translateY(100%); box-shadow: 0 -12px 30px rgb(0 0 0 / 0.15); }
   .edit-dock-handle { display: none; }
-  /* Phones: a small round button, label kept for screen readers, and only
-     for the author (edit.js); readers have the footer link. */
-  html:not(.edit-author) .edit-tab { display: none; }
-  .edit-tab { top: auto; bottom: 16px; right: 16px; width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 50%; transform: none; opacity: 0.6; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18); }
-  .edit-tab:hover, .edit-tab:focus-visible { transform: none; opacity: 1; }
-  .edit-tab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-@media (prefers-reduced-motion: reduce) { html, .edit-dock, .edit-tab { transition: none; } }
+@media (prefers-reduced-motion: reduce) { html, .edit-dock { transition: none; } }
 
 
 /* Search (search.js) and light/dark toggle (theme.js): header controls. */

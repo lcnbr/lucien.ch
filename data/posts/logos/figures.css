@@ -167,19 +167,19 @@
   height: auto;
 }
 
-.tiling-frame .tile-bg {
-  color: var(--fg);
-  transition: opacity 240ms ease, color 240ms ease;
-}
-
+.tiling-frame .tile-bg-layer,
 .tiling-frame .tile-hero,
 .tiling-frame .tile-twin {
   color: var(--fg);
   transition: opacity 240ms ease, color 240ms ease;
 }
 
-/* Highlight modes on tilings */
-.logo-widget[data-hi="one"] .tiling-frame .tile-bg,
+.tiling-frame .tile-hi-wing {
+  display: none;
+}
+
+/* Highlight modes on tilings (group-level opacity avoids double-darkening overlaps) */
+.logo-widget[data-hi="one"] .tiling-frame .tile-bg-layer,
 .logo-widget[data-hi="one"] .tiling-frame .tile-twin {
   opacity: 0.22;
 }
@@ -187,8 +187,11 @@
   color: var(--accent);
   opacity: 1;
 }
+.logo-widget[data-hi="one"] .tiling-frame .tile-hero .tile-hi-wing {
+  display: inline;
+}
 
-.logo-widget[data-hi="pair"] .tiling-frame .tile-bg {
+.logo-widget[data-hi="pair"] .tiling-frame .tile-bg-layer {
   opacity: 0.22;
 }
 .logo-widget[data-hi="pair"] .tiling-frame .tile-hero {
@@ -198,6 +201,9 @@
 .logo-widget[data-hi="pair"] .tiling-frame .tile-twin {
   color: var(--seedling);
   opacity: 1;
+}
+.logo-widget[data-hi="pair"] .tiling-frame .tile-hi-wing {
+  display: inline;
 }
 
 /* Smooth rotation for LU level-wave toggle (-atan(1.5 / 5.5) = -15.255 deg, matching outlinetiie.typ) */

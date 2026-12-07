@@ -35,11 +35,20 @@
         select((active + (e.key === "ArrowDown" ? 1 : -1) + results.length) % results.length);
       } else if (e.key === "Enter" && results[active]) {
         e.preventDefault();
-        go(results[active].url, e.metaKey || e.ctrlKey);
+        go(results[active], e.metaKey || e.ctrlKey);
       }
     });
     // Click on the backdrop (outside the panel) closes.
     dialog.addEventListener("click", e => { if (e.target === dialog) dialog.close(); });
+    list.addEventListener("click", e => {
+      const li = e.target.closest("li");
+      const item = li && results[+li.dataset.i];
+      if (item && item.action && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        dialog.close();
+        item.action();
+      }
+    });
     list.addEventListener("mousemove", e => {
       const li = e.target.closest("li");
       if (li) select(+li.dataset.i, false);
@@ -68,9 +77,28 @@
     load().catch(() => { note.textContent = "Search isn't available here: the index is built when the site is published."; });
   }
 
+  function editAction() {
+    const link = document.querySelector("a.edit-link");
+    if (!link) return null;
+    return {
+      url: link.href,
+      title: "Edit this page",
+      where: "Action · E",
+      excerpt: "Open the Typst editor docked beside this page.",
+      action: () => window.dispatchEvent(new Event("lucien:edit")),
+    };
+  }
+
   function hint() {
     if (!input.value.trim()) {
-      list.replaceChildren(); results = []; active = -1;
+      const act = editAction();
+      if (act) {
+        results = [act];
+        renderItems();
+        select(0, false);
+      } else {
+        list.replaceChildren(); results = []; active = -1;
+      }
       note.textContent = "Type to search. ↑ ↓ to move, Enter to open.";
     }
   }
@@ -88,7 +116,7 @@
     render(search.results.length);
   }
 
-  function render(total) {
+  function renderItems() {
     list.replaceChildren(...results.map((r, i) => {
       const li = document.createElement("li");
       li.id = "search-r" + i; li.dataset.i = i; li.setAttribute("role", "option");
@@ -96,8 +124,12 @@
       a.href = r.url;
       const t = document.createElement("span"); t.className = "search-title"; t.textContent = r.title.replace(/ · .*$/, "");
       const where = document.createElement("span"); where.className = "search-where";
-      const section = (r.url.match(/\/(blog|garden)\/[^/]/) || [])[1];
-      where.textContent = section === "blog" ? "Post" : section === "garden" ? "Note" : "Page";
+      if (r.where) {
+        where.textContent = r.where;
+      } else {
+        const section = (r.url.match(/\/(blog|garden)\/[^/]/) || [])[1];
+        where.textContent = section === "blog" ? "Post" : section === "garden" ? "Note" : "Page";
+      }
       const x = document.createElement("span"); x.className = "search-excerpt";
       // Pagefind excerpts are escaped text with <mark> around matches.
       x.innerHTML = r.excerpt;
@@ -106,6 +138,10 @@
       li.append(a);
       return li;
     }));
+  }
+
+  function render(total) {
+    renderItems();
     note.textContent = total ? (total > MAX ? `${MAX} of ${total} results` : `${total} result${total === 1 ? "" : "s"}`) : "No results.";
     select(results.length ? 0 : -1);
   }
@@ -117,9 +153,10 @@
     if (scroll && i >= 0) list.children[i].scrollIntoView({ block: "nearest" });
   }
 
-  function go(url, newTab) {
-    if (newTab) window.open(url, "_blank", "noopener");
-    else { dialog.close(); location.href = url; }
+  function go(item, newTab) {
+    if (item.action && !newTab) { dialog.close(); item.action(); return; }
+    if (newTab) window.open(item.url, "_blank", "noopener");
+    else { dialog.close(); location.href = item.url; }
   }
 
   document.addEventListener("click", e => { if (e.target.closest(".search-open")) { e.preventDefault(); open(); } });

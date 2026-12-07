@@ -33,11 +33,10 @@
   html.elem("svg", attrs: merged, root.children.map(c => render-xml(c, drop-size: false)).join())
 }
 
-// Extract the single <path> from a cleaned canvas-unit tile SVG for <defs>.
-#let svg-tile-path(path) = {
+// Extract all child <path>/<g> definitions from a canvas-unit tile SVG for <defs>.
+#let svg-tile-defs(path) = {
   let root = xml(path).first()
-  let p = root.children.find(c => type(c) == dictionary and c.tag == "path")
-  render-xml(p, drop-size: false)
+  root.children.filter(c => type(c) == dictionary).map(c => render-xml(c, drop-size: false)).join()
 }
 
 #let logo-assets() = context {
@@ -133,31 +132,18 @@
   }
   let n(x) = fmt(x, digits: 3)
 
-  // Exact closed LU outline from lulogooutline.typ (line-width = 0.5) in SVG coords (y_svg = -y_cetz)
-  let lu-shape-d = (
-    "M -2 2 L -0.5 2 L -0.5 1.5 L -1.5 1.5 L -1.5 -0.875 "
-    + "A 0.625 0.625 0 0 1 -0.25 -0.875 "
-    + "L -0.25 0.875 "
-    + "A 1.125 1.125 0 0 0 2 0.875 "
-    + "L 2 -2 L 0.5 -2 L 0.5 -1.5 L 1.5 -1.5 L 1.5 0.875 "
-    + "A 0.625 0.625 0 0 1 0.25 0.875 "
-    + "L 0.25 -0.875 "
-    + "A 1.125 1.125 0 0 0 -2 -0.875 Z"
-  )
-  // Exact integral cut wave from lulogooutline.typ (pull = 2.2) in SVG coords
+  // Pure-path boolean-cut LU islands from svg/local-unitarity.svg (zero SVG <mask>)
+  // plus continuous cubic wave (pull = 2.2) with round caps to fuse adjacent wave ends cleanly.
+  let lu-root = xml("svg/local-unitarity.svg").first()
+  let lu-g = lu-root.children.find(c => type(c) == dictionary and c.tag == "g")
+  // Children inside lu-g: [0]=standalone wave path, [1..]=top & rotated cut islands
+  let lu-islands = lu-g.children.filter(c => type(c) == dictionary).slice(1).map(c => render-xml(c, drop-size: false)).join()
   let wave-d = "M -2.75 -0.75 C -2.75 1.45 2.75 -1.45 2.75 0.75"
 
   let defs = html.elem("defs", {
-    html.elem("path", attrs: (id: "lu-outline-s", d: lu-shape-d))
-    html.elem("path", attrs: (id: "lu-outline-w", d: wave-d))
-    // Curved parallel transparent cut mask (matching boolean difference with widened integ)
-    html.elem("mask", attrs: (id: "lu-cut-mask", maskUnits: "userSpaceOnUse", x: "-4", y: "-4", width: "8", height: "8"), {
-      html.elem("rect", attrs: (x: "-4", y: "-4", width: "8", height: "8", fill: "white"))
-      html.elem("use", attrs: (href: "#lu-outline-w", fill: "none", stroke: "black", "stroke-width": "0.88", "stroke-linecap": "butt"))
-    })
     html.elem("g", attrs: (id: "lu-tile"), {
-      html.elem("use", attrs: (href: "#lu-outline-s", fill: "currentColor", mask: "url(#lu-cut-mask)"))
-      html.elem("use", attrs: (href: "#lu-outline-w", fill: "none", stroke: "currentColor", "stroke-width": "0.50", "stroke-linecap": "round"))
+      html.elem("g", attrs: (fill: "currentColor", "fill-rule": "nonzero"), lu-islands)
+      html.elem("path", attrs: (d: wave-d, fill: "none", stroke: "currentColor", "stroke-width": "0.50", "stroke-linecap": "round"))
     })
   })
 
@@ -170,7 +156,7 @@
       let tx = i * 5.5 + j * 2.25
       let ty = i * 1.5 - j * 3.5
       if tx > -28 and tx < 28 and ty > -18 and ty < 18 {
-        bg-tiles.push(html.elem("use", attrs: (href: "#lu-tile", transform: "translate(" + n(tx) + " " + n(ty) + ")", class: "tile-bg")))
+        bg-tiles.push(html.elem("use", attrs: (href: "#lu-tile", transform: "translate(" + n(tx) + " " + n(ty) + ")")))
       }
     }
   }
@@ -184,7 +170,7 @@
       ), {
         defs
         html.elem("g", attrs: (class: "tiling-rot"), {
-          bg-tiles.join()
+          html.elem("g", attrs: (class: "tile-bg-layer"), bg-tiles.join())
           html.elem("use", attrs: (href: "#lu-tile", class: "tile-hero"))
         })
       })
@@ -233,31 +219,26 @@
   }
   let n(x) = fmt(x, digits: 3)
 
-  // Cleaned Kurvst tile (svg/gammaloop-tile.svg): redundant O1 arches removed,
-  // masked to cut the partner overbar strip (y in [2.55, 3.45], 0.15u clearance on both sides)
-  // and trim the 0.30u wing overhang cleanly along the normal at (-3.200, 0.112).
-  let defs = html.elem("defs", {
-    html.elem("mask", attrs: (id: "gl-clean-mask", maskUnits: "userSpaceOnUse", x: "-5", y: "-3", width: "16", height: "9"), {
-      html.elem("rect", attrs: (x: "-5", y: "-3", width: "16", height: "9", fill: "white"))
-      html.elem("rect", attrs: (x: "-4.5", y: "2.55", width: "4.5", height: "0.90", fill: "black"))
-      html.elem("polygon", attrs: (points: "-3.775,1.498 -2.653,-1.285 -4.508,-2.033 -5.630,0.750", fill: "black"))
-    })
-    html.elem("g", attrs: (id: "gl-kurvst", mask: "url(#gl-clean-mask)"),
-      svg-tile-path("svg/gammaloop-tile.svg")
-    )
-  })
+  // Pure-path Kurvst tile (svg/gammaloop-tile.svg): zero SVG <mask>!
+  // #gl-body has O1 removed and exact de Casteljau cuts at y = 2.55 and y = 3.45 (0.15u clearance).
+  // #gl-bridge is one unbroken S-curve joining opposite gamma crossings with zero seam.
+  // #gl-halfwing is shown only on the highlighted tile(s) when a Highlight mode is active.
+  let defs = html.elem("defs", svg-tile-defs("svg/gammaloop-tile.svg"))
 
-  // Bravais lattice in SVG coords (y down): v1 = (7.8, 2.7756), v2 = (3.9, -10.2104)
+  // Bravais lattice in SVG coords (y down): v1 = (7.8, 2.77558), v2 = (3.9, -10.2104)
   // Twin rotation center (0.7, 1.5) -> 180-deg copy translated by (x + 1.4, y + 3.0)
   let bg-tiles = ()
   for i in range(-6, 7) {
     for j in range(-4, 5) {
-      if i == 0 and j == 0 { continue }
       let tx = i * 7.8 + j * 3.9 - 0.7
-      let ty = i * 2.7756 - j * 10.2104 - 1.5
+      let ty = i * 2.77558 - j * 10.2104 - 1.5
       if tx > -34 and tx < 34 and ty > -22 and ty < 22 {
-        bg-tiles.push(html.elem("use", attrs: (href: "#gl-kurvst", transform: "translate(" + n(tx) + " " + n(ty) + ")", class: "tile-bg")))
-        bg-tiles.push(html.elem("use", attrs: (href: "#gl-kurvst", transform: "translate(" + n(tx + 1.4) + " " + n(ty + 3.0) + ") rotate(180)", class: "tile-bg")))
+        // Every p2 pair contributes one continuous S-curve bridge (drawn in the unified bg layer)
+        bg-tiles.push(html.elem("use", attrs: (href: "#gl-bridge", transform: "translate(" + n(tx) + " " + n(ty) + ")")))
+        if not (i == 0 and j == 0) {
+          bg-tiles.push(html.elem("use", attrs: (href: "#gl-body", transform: "translate(" + n(tx) + " " + n(ty) + ")")))
+          bg-tiles.push(html.elem("use", attrs: (href: "#gl-body", transform: "translate(" + n(tx + 1.4) + " " + n(ty + 3.0) + ") rotate(180)")))
+        }
       }
     }
   }
@@ -270,10 +251,16 @@
         "aria-label": "Periodic tiling of interlocked upright and upside-down Kurvst GammaLoop marks with clean boolean overpass cuts.",
       ), {
         defs
-        bg-tiles.join()
+        html.elem("g", attrs: (class: "tile-bg-layer"), bg-tiles.join())
         // Hero p2 pair at center (-0.7, -1.5)
-        html.elem("use", attrs: (href: "#gl-kurvst", transform: "translate(0.7 1.5) rotate(180)", class: "tile-twin"))
-        html.elem("use", attrs: (href: "#gl-kurvst", transform: "translate(-0.7 -1.5)", class: "tile-hero"))
+        html.elem("g", attrs: (class: "tile-twin", transform: "translate(0.7 1.5) rotate(180)"), {
+          html.elem("use", attrs: (href: "#gl-body"))
+          html.elem("use", attrs: (href: "#gl-halfwing", class: "tile-hi-wing"))
+        })
+        html.elem("g", attrs: (class: "tile-hero", transform: "translate(-0.7 -1.5)"), {
+          html.elem("use", attrs: (href: "#gl-body"))
+          html.elem("use", attrs: (href: "#gl-halfwing", class: "tile-hi-wing"))
+        })
       })
     })
     html.div(class: "logo-bar", {
