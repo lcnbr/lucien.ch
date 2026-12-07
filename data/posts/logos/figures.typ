@@ -4,9 +4,9 @@
 #let fmt(x, digits: 4) = str(calc.round(x, digits: digits)).replace("\u{2212}", "-")
 
 #let svg-keep = (
-  "viewBox", "transform", "d", "fill", "fill-rule",
+  "viewBox", "transform", "d", "fill", "fill-rule", "fill-opacity",
   "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
-  "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "opacity",
+  "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "stroke-opacity", "opacity",
   "id", "href", "x", "y", "overflow",
 )
 
@@ -106,7 +106,7 @@
       })
       html.elem("span", attrs: (class: "logo-end active", "data-el": "lbl-start"), [LULU])
       html.elem("input", attrs: (class: "logo-scrubber", type: "range", min: "0", max: "1000", value: "0", "data-el": "scrubber", "aria-label": "Animation progress"))
-      html.elem("span", attrs: (class: "logo-end", "data-el": "lbl-end"), [\_..\_..])
+      html.elem("span", attrs: (class: "logo-end", "data-el": "lbl-end"), [―••―••])
     })
   }), caption: caption)
 }
