@@ -15,7 +15,7 @@ I've been wanting to have a personal site for a long time. I've always been very
  - Static-CMS.  Static sites are great, free to host on many platforms, but there was always some friction to actually producing content. Here I can (and you can) edit in the browser, from anywhere and see it live in the website.
 - An obsidian like digital garden, stored on github #footnote[no need to pay for storage, and you get version control!], that I can access and edit from any device with an internet connection #footnote[I can also have personal, non-public facing notes as drafts].
 - Full support for math. I'm in theoretical physics, so being able to write math easily (typst syntax for math is so refreshing) and it being rendered nicely in the browser using native mathml is also so much cleaner than katex or mathjax.
-- In the vein of making it obsidian like, I've always been a fan of preview for links, especially in math heavy content. It makes it so much easier to just quickly refresh your memory for what something is, or what it is referencing. 
+- In the vein  of making it obsidian-like, I've always been a fan of previews for links, especially in math-heavy content. It makes it so much easier to just quickly refresh your memory for what something is, or what it is referencing. 
 
 
 // = Inline and display
