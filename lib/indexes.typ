@@ -81,7 +81,6 @@
 #let all-tags() = metas().map(m => m.at("tags", default: ())).flatten().dedup().sorted()
 
 #let tag-page(tag) = context shell(title: "#" + tag, heading: [Tagged #raw("#" + tag)], kind: "index", path: "/tags/" + tag + "/", {
-  html.p(class: "lede", [Posts and notes tagged #raw("#" + tag).])
   let ms = metas().filter(m => tag in m.at("tags", default: ()))
   html.ul(class: "list", ms.map(m => if m.kind == "post" { post-item(m) } else if m.kind == "note" { note-item(m) } else { html.li(link(label(m.slug), m.title)) }).join())
 })

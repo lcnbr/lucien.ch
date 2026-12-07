@@ -173,7 +173,7 @@
             // `aside` (the CV's photo) floats beside the whole head.
             if aside != none { aside }
             let cs = crumbs(path)
-            if cs.len() > 0 {
+            if cs.len() > 1 {
               html.nav(class: "crumbs", aria-label: "Breadcrumb", cs.map(c => html.a(href: c.href, c.label)).join(html.span(class: "sep", aria-hidden: true, "/")))
             }
             // Some archived notes contain only a title. Include it in search.
@@ -196,7 +196,7 @@
       // the logo alone on the right, where the scroll mark (assets/mark.js)
       // ends up, with room beside it for the mark's U-turn.
       html.footer(class: "site-footer", {
-        html.span[© #site.author]
+        html.span(class: "copyright")[© #site.author]
         html.nav(aria-label: "More", {
           for m in site.more { html.a(href: m.href, m.label) }
           html.a(href: "/feed.xml", "RSS")

@@ -87,7 +87,7 @@
     if (ACTIVE.has(run.status)) {
       apply("run", {
         text: `building ${runShort}…`,
-        tip: `CI building ${runShort}… (click for run)`,
+        tip: `CI building ${runShort}…`,
         href: runUrl,
       });
       schedulePoll();
@@ -98,14 +98,14 @@
       if (runSha && runSha !== servedSha) {
         apply("new", {
           text: `${runShort} · reload`,
-          tip: `New version ${runShort} live — click to reload`,
+          tip: `New version ${runShort} live · reload`,
           href: location.href,
           reload: true,
         });
       } else {
         apply("ok", {
           text: servedShort,
-          tip: `Up to date · ${servedShort} (click for commit)`,
+          tip: `Up to date · ${servedShort}`,
           href: commitUrl(servedSha),
         });
       }
@@ -115,7 +115,7 @@
     if (run.conclusion && run.conclusion !== "cancelled" && run.conclusion !== "skipped") {
       apply("fail", {
         text: `${runShort} · failed`,
-        tip: `CI failed for ${runShort} (click for logs)`,
+        tip: `CI failed · ${runShort}`,
         href: runUrl,
       });
     }
@@ -156,7 +156,7 @@
     const sha = shortOf(m.sha);
     apply("run", {
       text: sha ? `building ${sha}…` : "building…",
-      tip: sha ? `CI queued for ${sha}… (click for Actions)` : "CI queued…",
+      tip: sha ? `CI queued · ${sha}…` : "CI queued…",
       href: `https://github.com/${repo}/actions`,
     });
     schedulePoll(4000);
