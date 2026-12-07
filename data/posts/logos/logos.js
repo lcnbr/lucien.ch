@@ -181,6 +181,7 @@
     const poke = (idx, strength = 1) => { pokes[idx].amp = strength; pokes[idx].t = 0.001; };
     [L[0].g, U[0].g, L[1].g, U[1].g].forEach((g, idx) => {
       g.style.cursor = "pointer";
+      g.style.pointerEvents = "bounding-box";
       g.addEventListener("mouseenter", () => poke(idx, 0.85));
       g.addEventListener("click", e => { e.stopPropagation(); poke(idx, 1.35); });
     });
@@ -235,8 +236,9 @@
         const m2 = evalUMarble(p, true);
         const pk = pokes[idx];
         const pokeScale = 0.5 + 0.8 * CFG.bounce;
-        const pk1 = pk.t > 0 ? -0.30 * pokeScale * Math.abs(springPulse(pk.t, 1.5, 3.6)) * pk.amp : 0;
-        const pk2 = pk.t > 0 ? -0.30 * pokeScale * Math.abs(springPulse(clamp(pk.t - 0.08, 0, 1), 1.5, 3.6)) * pk.amp : 0;
+        const pkJump = pk.t > 0 ? -0.32 * pokeScale * Math.abs(springPulse(pk.t, 1.5, 3.8)) * pk.amp : 0;
+        const pkSq = pk.t > 0 ? 0.14 * CFG.squash * springPulse(pk.t, 1.8, 4.2) * pk.amp : 0;
+        const pkY = lerp(HALF_H, 0, easeOutCubic(p));
 
         const x1 = lerp(item.x1Final - F.uExpand, item.x1Final, m1.morph);
         const x2 = lerp(item.x2Final + F.uExpand, item.x2Final, m2.morph);
@@ -244,14 +246,19 @@
         const straight1 = Math.max(0.05, F.H - R1);
         const straight2 = Math.max(0.05, F.H - R2);
 
-        item.h1.setAttribute("transform", `translate(${x1.toFixed(4)}, ${(m1.dy + pk1).toFixed(4)}) scale(${m1.sx.toFixed(4)}, ${m1.sy.toFixed(4)}) translate(${(-x1).toFixed(4)}, 0)`);
+        item.g.setAttribute(
+          "transform",
+          `translate(${item.cx.toFixed(4)}, ${(pkY + pkJump).toFixed(4)}) scale(${(1 + pkSq).toFixed(4)}, ${(1 - pkSq).toFixed(4)}) translate(${(-item.cx).toFixed(4)}, ${(-pkY).toFixed(4)})`
+        );
+
+        item.h1.setAttribute("transform", `translate(${x1.toFixed(4)}, ${m1.dy.toFixed(4)}) scale(${m1.sx.toFixed(4)}, ${m1.sy.toFixed(4)}) translate(${(-x1).toFixed(4)}, 0)`);
         item.left.setAttribute("d", `M ${x1.toFixed(4)} 0 L ${x1.toFixed(4)} ${straight1.toFixed(4)} A ${R1.toFixed(4)} ${R1.toFixed(4)} 0 0 0 ${item.cx.toFixed(4)} ${F.H.toFixed(4)}`);
         applyDash(item.left, straight1 + (Math.PI / 2) * R1, m1.retract);
         item.left.setAttribute("opacity", (1 - seg(m1.retract, 0.88, 1.0)).toFixed(4));
         item.d1.setAttribute("cx", x1.toFixed(4));
         item.d1.setAttribute("r", lerp(F.w / 2, FINAL_DOT_R, m1.morph).toFixed(4));
 
-        item.h2.setAttribute("transform", `translate(${x2.toFixed(4)}, ${(m2.dy + pk2).toFixed(4)}) scale(${m2.sx.toFixed(4)}, ${m2.sy.toFixed(4)}) translate(${(-x2).toFixed(4)}, 0)`);
+        item.h2.setAttribute("transform", `translate(${x2.toFixed(4)}, ${m2.dy.toFixed(4)}) scale(${m2.sx.toFixed(4)}, ${m2.sy.toFixed(4)}) translate(${(-x2).toFixed(4)}, 0)`);
         item.right.setAttribute("d", `M ${x2.toFixed(4)} 0 L ${x2.toFixed(4)} ${straight2.toFixed(4)} A ${R2.toFixed(4)} ${R2.toFixed(4)} 0 0 1 ${item.cx.toFixed(4)} ${F.H.toFixed(4)}`);
         applyDash(item.right, straight2 + (Math.PI / 2) * R2, m2.retract);
         item.right.setAttribute("opacity", (1 - seg(m2.retract, 0.88, 1.0)).toFixed(4));
