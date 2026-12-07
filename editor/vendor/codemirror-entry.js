@@ -3,7 +3,7 @@ export { Decoration, EditorView, ViewPlugin, keymap } from "@codemirror/view";
 export { EditorState, Compartment, Prec } from "@codemirror/state";
 export { basicSetup } from "codemirror";
 export { indentWithTab, isolateHistory } from "@codemirror/commands";
-export { autocompletion, insertBracket, pickedCompletion } from "@codemirror/autocomplete";
+export { acceptCompletion, autocompletion, insertBracket, pickedCompletion } from "@codemirror/autocomplete";
 export { HighlightStyle, syntaxHighlighting, syntaxTree } from "@codemirror/language";
 export { tags } from "@lezer/highlight";
 export { setDiagnostics, lintGutter } from "@codemirror/lint";

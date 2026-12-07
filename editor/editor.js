@@ -6,7 +6,7 @@
 // a fine-grained token kept in this browser.
 import {
   Decoration, EditorView, EditorState, ViewPlugin, syntaxTree, basicSetup, keymap, indentWithTab, typst, typstTags,
-  HighlightStyle, syntaxHighlighting, tags as t, setDiagnostics, lintGutter, Compartment,
+  HighlightStyle, syntaxHighlighting, tags as t, setDiagnostics, lintGutter, Compartment, Prec, acceptCompletion,
   LSPClient, LSPPlugin, Workspace, serverCompletion, hoverTooltips, signatureHelp,
   jumpToDefinition, jumpToDefinitionKeymap,
 } from "./vendor/codemirror.js";
@@ -820,6 +820,7 @@ async function openReference(path, anchor) {
 
 function extensions() {
   return [
+    Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
     basicSetup, typst(), isPage(current) ? sourceLinks : [], isNote(current) ? noteCompletion : [], editorTheme, typstColours, lintGutter(), lspSlot.of(lspExtensions()),
     // Ctrl/⌘-click jumps to a definition (with tinymist running).
     EditorView.domEventHandlers({
