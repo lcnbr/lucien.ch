@@ -171,17 +171,16 @@ th { font: 700 var(--step--1)/1.4 var(--sans); text-align: left; border-bottom-c
   color: var(--muted); font: var(--step--1)/1.5 var(--sans);
   padding-top: var(--space-3); padding-bottom: var(--space-6); border-top: 1px solid var(--rule);
 }
-.site-footer nav { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.site-footer nav { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
 .site-footer > span { white-space: nowrap; }
 .site-footer a { color: var(--muted); text-decoration: none; }
 .site-footer a:hover { color: var(--fg); }
-.site-footer .footer-brand { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-3); flex: none; }
 .site-footer .ci-hash {
   font-family: var(--mono); font-size: var(--step--2); color: var(--ci-color, var(--muted));
   text-decoration: none; white-space: nowrap;
 }
 .site-footer .ci-hash:hover { text-decoration: underline; color: var(--ci-color, var(--fg)); }
-.site-footer .logo { flex: none; width: var(--logo-len); height: auto; overflow: visible; fill: var(--fg); }
+.site-footer .logo { margin-left: auto; flex: none; width: var(--logo-len); height: auto; overflow: visible; fill: var(--fg); }
 
 /* Page head (lib/base.typ): trail, heading, meta line. The same on every page. */
 .page-head { margin: var(--space-6) 0 var(--space-5); }
@@ -455,10 +454,9 @@ html.edit-resizing { cursor: col-resize; user-select: none; }
   .page-head { margin: 1.25rem 0 1.25rem; }
   .crumbs { margin-bottom: var(--space-1); }
   .page-head .meta { margin-top: var(--space-2); }
-  .site-footer { gap: 0.5rem; padding-top: 0.75rem; padding-bottom: 1.5rem; font-size: 0.8rem; }
+  .site-footer { gap: 0.6rem; padding-top: 0.75rem; padding-bottom: 1.75rem; font-size: 0.8rem; }
   .site-footer .copyright { display: none; }
   .site-footer nav { flex-wrap: nowrap; gap: 0.55rem; }
-  .site-footer .footer-brand { gap: 0.5rem; min-width: 0; }
   .site-footer .ci-hash { font-size: 0.7rem; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; }
   .search-dialog { margin-top: 1rem; max-height: calc(100% - 2rem); }
 }
@@ -551,7 +549,7 @@ html.mark-on:not(.editing) .ci-dot-link { visibility: hidden; pointer-events: no
 @media (max-width: 600px) { .lede { font-size: 1.05rem; } }
 /* Phones: a tight U-turn into the footer logo (--turn: its largest radius),
    inset enough to clear iOS Safari's UIKit scroll indicator without cramping the turn. */
-@media (max-width: 600px) { .scroll-mark { --inset: 8px; --corner: 14px; --turn: 12px; } }
+@media (max-width: 600px) { .scroll-mark { --inset: 8px; --corner: 14px; --turn: 20px; } }
 html.editing .scroll-mark { display: none; }
 @media print, (prefers-reduced-motion: reduce) {
   .scroll-mark { display: none; }

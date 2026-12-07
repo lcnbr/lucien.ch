@@ -203,8 +203,6 @@
           // Link each page to its source in the browser editor.
           let source = source-of(current.get())
           if source != none { html.a(class: "edit-link", href: "/edit/#" + source, "Edit") }
-        })
-        html.span(class: "footer-brand", {
           if build-info != none and build-info.sha != "" {
             let repo = site.giscus.repo
             let commit-url = "https://github.com/" + repo + "/commit/" + build-info.sha
@@ -219,8 +217,8 @@
               title: "Built " + build-info.built,
             ), build-info.short)
           }
-          logo()
         })
+        logo()
       })
     })
   })
