@@ -525,7 +525,7 @@ body:has(#cv-fr:checked) .cv-pdf[lang="fr"] { display: inline-flex; }
 .scroll-mark {
   --u: var(--logo-u); --inset: 7px; --corner: 16px;
   position: fixed; inset: 0; width: 100%; height: 100%; z-index: 30;
-  pointer-events: none; overflow: visible;
+  pointer-events: none; overflow: visible; transform: translateZ(0);
   /* Hidden until the header logo reaches the top edge (mark.js adds .shown).
      No fade: it takes the logo's place, so it has to be there at once. */
   opacity: 0;
@@ -541,14 +541,17 @@ body:has(#cv-fr:checked) .cv-pdf[lang="fr"] { display: inline-flex; }
 /* While the mark is out, it stands in for the header and footer logos. */
 html.mark-on:not(.editing) :is(.site-title, .site-footer) .logo { visibility: hidden; }
 html.mark-on:not(.editing) .ci-dot-link { visibility: hidden; pointer-events: none; }
-/* Hide the native page scrollbar where CSS allows so it doesn't cover the
-   scroll mark; keep it when editing or when reduced motion disables the mark. */
-html:not(.editing) { scrollbar-width: none; }
-html:not(.editing)::-webkit-scrollbar, html:not(.editing) body::-webkit-scrollbar { display: none; }
+/* Hide the native page scrollbar on desktop pointers so it doesn't cover the
+   scroll mark; leave root scrollbar CSS untouched on touch/iOS to preserve
+   native composited scroll momentum, and keep it when editing or reduced motion. */
+@media (pointer: fine) {
+  html:not(.editing) { scrollbar-width: none; }
+  html:not(.editing)::-webkit-scrollbar, html:not(.editing) body::-webkit-scrollbar { display: none; }
+}
 @media (max-width: 600px) { .lede { font-size: 1.05rem; } }
 /* Phones: a tight U-turn into the footer logo (--turn: its largest radius),
-   inset far enough to stay clear of iOS Safari's UIKit scroll indicator. */
-@media (max-width: 600px) { .scroll-mark { --inset: 10px; --corner: 14px; --turn: 12px; } }
+   inset enough to clear iOS Safari's UIKit scroll indicator without cramping the turn. */
+@media (max-width: 600px) { .scroll-mark { --inset: 8px; --corner: 14px; --turn: 12px; } }
 html.editing .scroll-mark { display: none; }
 @media print, (prefers-reduced-motion: reduce) {
   .scroll-mark { display: none; }

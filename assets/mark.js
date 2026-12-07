@@ -36,7 +36,7 @@
   // logo reaches the top edge and the mark sets out; knee: where on the path
   // the logo starts when the last `late` pixels of scrolling begin, which
   // take it from beside the footer onto the footer logo.
-  let u = 10, shape = null, len = 0, start = 0, knee = 0, late = 0;
+  let u = 10, shape = null, len = 0, start = 0, knee = 0, late = 0, room = 0, shown = false;
 
   // The logo from cap to cap, in units: dashes `dash` long and `thick`
   // thick, dots `dot` across, `gap` between them (CSS --logo-*). As strokes
@@ -123,6 +123,7 @@
     const pattern = xs => xs.map(x => x * u).concat(len + 10 * u).join(" ");
     for (const p of dashPaths) p.style.strokeDasharray = pattern(shape.dashes);
     for (const p of dotPaths) p.style.strokeDasharray = pattern(shape.dots);
+    room = root.scrollHeight - innerHeight - start;
     update();
   }
 
@@ -131,10 +132,12 @@
     // Progress counts from where the mark sets out to the bottom of the page,
     // on every page that scrolls past the header logo; on a short one it
     // covers the way quickly.
-    const room = root.scrollHeight - innerHeight - start;
     const out = scrollY > start && room > 0;
-    svg.classList.toggle("shown", out);
-    root.classList.toggle("mark-on", out);
+    if (out !== shown) {
+      shown = out;
+      svg.classList.toggle("shown", out);
+      root.classList.toggle("mark-on", out);
+    }
     const q = Math.min(Math.max(0, scrollY - start), Math.max(0, room));
     // Where the logo starts along the path: on the header logo when the mark
     // sets out, and at the bottom of the page just far enough on that its
