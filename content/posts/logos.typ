@@ -24,7 +24,7 @@ A small geometric mark is at its best when every stroke carries a single idea an
 
 Here are five marks I have worked with—my own site logo first, followed by four marks from our Local Unitarity collaboration (`LU`, `γLOOP`, `αLOOP`, and `γBOARD`), with plane tilings for `LU` and `γLOOP`.
 
-= My own mark: `_ . . _ . .`
+= My own mark: ― • • ― • •
 
 The dash-dot-dot-dash-dot-dot strip in the corner of this site is not Morse code. It is the letters *L U L U* reduced to one horizontal slice: the bottom bars of the two `L`s become the dashes, and the top tips of the two `U`s become the pairs of dots.#footnote[In a pinch, half of it even fits into two Unicode code points—the right-to-left override followed by `⩴` (`U+202E U+2A74`).]
 
