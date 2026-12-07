@@ -235,7 +235,7 @@ pub fn build(root: &Path, dist: &Path, include_drafts: bool) -> Result<()> {
     // editor is docked on them (edit=1 cookie, see functions/_middleware.js).
     fs::write(
         dist.join("_headers"),
-        "/edit/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n",
+        "/edit/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n/edit/*.css\n  Cache-Control: public, max-age=0, must-revalidate\n/edit/*.js\n  Cache-Control: public, max-age=0, must-revalidate\n",
     )?;
     // Run that function on pages only, not on static files. Not on the drafts
     // site, whose _worker.js must see every request (it is the Access check).

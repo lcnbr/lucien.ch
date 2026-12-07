@@ -772,6 +772,46 @@ const sourceLinks = ViewPlugin.fromClass(class {
   }
 }, { decorations: plugin => plugin.decorations });
 
+// Browser spellcheck on Typst prose, excluding math, code, labels and paths.
+const NO_SPELL_NODES = new Set([
+  "Equation", "Raw", "Link", "Label", "Ref", "ModuleImport", "ModuleInclude", "Ident", "Escape",
+]);
+const PATH_LIKE_STR = /^(\/|https?:|\.\.?\/)|^[a-z0-9_./-]+\.[a-z0-9]{1,5}$/i;
+const noSpellMark = Decoration.mark({ attributes: { spellcheck: "false" } });
+function noSpellMarks(view) {
+  const marks = [], slice = (from, to) => view.state.sliceDoc(from, to);
+  const { from: vFrom, to: vTo } = view.viewport;
+  syntaxTree(view.state).iterate({
+    from: vFrom, to: vTo,
+    enter(ref) {
+      if (NO_SPELL_NODES.has(ref.name)) {
+        const a = Math.max(ref.from, vFrom), b = Math.min(ref.to, vTo);
+        if (a < b) marks.push(noSpellMark.range(a, b));
+        return false;
+      }
+      if (ref.name === "Str" && ref.to - ref.from >= 2) {
+        const inner = slice(ref.from + 1, ref.to - 1);
+        if (PATH_LIKE_STR.test(inner)) {
+          const a = Math.max(ref.from, vFrom), b = Math.min(ref.to, vTo);
+          if (a < b) marks.push(noSpellMark.range(a, b));
+          return false;
+        }
+      }
+    },
+  });
+  return Decoration.set(marks, true);
+}
+const proseSpellcheck = [
+  EditorView.contentAttributes.of({ spellcheck: "true", autocorrect: "on", autocapitalize: "sentences" }),
+  ViewPlugin.fromClass(class {
+    constructor(view) { this.decorations = noSpellMarks(view); }
+    update(update) {
+      if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state))
+        this.decorations = noSpellMarks(update.view);
+    }
+  }, { decorations: plugin => plugin.decorations }),
+];
+
 async function open(path) {
   if (!files.has(path)) return;
   const seq = ++openSeq;
@@ -831,7 +871,7 @@ async function openReference(path, anchor) {
 function extensions() {
   return [
     Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
-    basicSetup, typst(), isPage(current) ? sourceLinks : [], isNote(current) ? noteCompletion : [], editorTheme, typstColours, lintGutter(), lspSlot.of(lspExtensions()),
+    basicSetup, typst(), isPage(current) ? [sourceLinks, proseSpellcheck] : [], isNote(current) ? noteCompletion : [], editorTheme, typstColours, lintGutter(), lspSlot.of(lspExtensions()),
     // Ctrl/⌘-click jumps to a definition (with tinymist running).
     EditorView.domEventHandlers({
       mousedown(e, v) {
