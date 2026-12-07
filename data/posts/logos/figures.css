@@ -1,0 +1,222 @@
+/* Interactive figures and tilings for content/posts/logos.typ */
+
+.logo-widget {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--bg);
+  overflow: hidden;
+  text-align: left;
+}
+
+.logo-stage-wrap {
+  padding: 1.5rem 1.25rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  user-select: none;
+}
+
+.logo-stage-wrap svg.lulu-stage {
+  width: 100%;
+  max-width: 34rem;
+  height: auto;
+  aspect-ratio: 10.18 / 4.4;
+  display: block;
+  overflow: visible;
+}
+
+.lulu-stage .geo-stroke {
+  fill: none;
+  stroke: var(--fg);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.lulu-stage .geo-fill {
+  fill: var(--fg);
+}
+
+.logo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border-top: 1px solid var(--rule);
+  background: var(--tint);
+  font-family: var(--sans);
+  font-size: var(--step--2);
+  color: var(--muted);
+}
+
+.logo-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 1.75rem;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  color: var(--muted);
+  font: 700 var(--step--2)/1 var(--sans);
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: color 140ms, border-color 140ms, background-color 140ms;
+  white-space: nowrap;
+}
+
+.logo-btn:hover {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+
+.logo-btn[aria-pressed="true"] {
+  color: var(--bg);
+  background: var(--fg);
+  border-color: var(--fg);
+}
+
+.logo-btn svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: currentColor;
+}
+
+.logo-scrubber {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.logo-end {
+  font-family: var(--mono);
+  font-size: var(--step--2);
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: color 140ms;
+}
+
+.logo-end:hover,
+.logo-end.active {
+  color: var(--fg);
+}
+
+/* Standalone mark plates */
+.mark-plate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.5rem;
+  color: var(--fg);
+}
+
+.mark-plate svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.mark-plate.mark-lu svg {
+  max-width: 10.5rem;
+}
+
+.mark-plate.mark-gamma svg,
+.mark-plate.mark-alpha svg,
+.mark-plate.mark-board svg {
+  max-width: 24rem;
+}
+
+.mark-plate.mark-board svg {
+  max-width: 27rem;
+}
+
+/* GammaLoop Mark / Construction toggle */
+.mark-plate .view-construction { display: none; }
+.logo-widget[data-view="construction"] .mark-plate .view-mark { display: none; }
+.logo-widget[data-view="construction"] .mark-plate .view-construction { display: block; }
+
+.construction-dark { display: none; }
+:root[data-theme="dark"] .construction-light { display: none; }
+:root[data-theme="dark"] .construction-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .construction-light { display: none; }
+  :root:not([data-theme="light"]) .construction-dark { display: block; }
+}
+
+/* Tiling panels */
+.tiling-frame {
+  position: relative;
+  width: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  overflow: hidden;
+}
+
+.tiling-frame svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.tiling-frame .tile-bg {
+  color: var(--fg);
+  transition: opacity 240ms ease, color 240ms ease;
+}
+
+.tiling-frame .tile-hero,
+.tiling-frame .tile-twin {
+  color: var(--fg);
+  transition: opacity 240ms ease, color 240ms ease;
+}
+
+/* Highlight modes on tilings */
+.logo-widget[data-hi="one"] .tiling-frame .tile-bg,
+.logo-widget[data-hi="one"] .tiling-frame .tile-twin {
+  opacity: 0.22;
+}
+.logo-widget[data-hi="one"] .tiling-frame .tile-hero {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.logo-widget[data-hi="pair"] .tiling-frame .tile-bg {
+  opacity: 0.22;
+}
+.logo-widget[data-hi="pair"] .tiling-frame .tile-hero {
+  color: var(--accent);
+  opacity: 1;
+}
+.logo-widget[data-hi="pair"] .tiling-frame .tile-twin {
+  color: var(--seedling);
+  opacity: 1;
+}
+
+/* Smooth rotation for LU level-wave toggle (-atan(1.5 / 5.5) = -15.255 deg, matching outlinetiie.typ) */
+.tiling-rot {
+  transition: transform 420ms var(--ease);
+}
+.logo-widget[data-level="true"] .tiling-rot {
+  transform: rotate(-15.255deg);
+}
+
+.logo-bar-meta {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: var(--step--2);
+  color: var(--muted);
+}
+
+@media (max-width: 600px) {
+  .logo-stage-wrap { padding: 1rem 0.75rem; }
+  .mark-plate { padding: 1.4rem 1rem; }
+  .logo-bar-meta { display: none; }
+}
