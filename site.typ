@@ -43,3 +43,6 @@
 
 // Self-contained browser presentation, authored in Typst.
 #document("talks/bottom-quark-asymmetry/index.html", include "talks/heavy-quark-afb/deck.typ")
+
+// Minimal centered LULU splash page served at "/" on lulu.ch (functions/_middleware.js).
+#asset("lulu/index.html", read("data/lulu/index.html", encoding: none))
