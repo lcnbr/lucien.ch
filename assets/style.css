@@ -540,8 +540,17 @@ body:has(#cv-fr:checked) .cv-pdf[lang="fr"] { display: inline-flex; }
 /* While the mark is out, it stands in for the header and footer logos. */
 html.mark-on:not(.editing) :is(.site-title, .site-footer) .logo { visibility: hidden; }
 html.mark-on:not(.editing) .ci-dot-link { visibility: hidden; pointer-events: none; }
+/* Hide the native page scrollbar where CSS allows so it doesn't cover the
+   scroll mark; keep it when editing or when reduced motion disables the mark. */
+html:not(.editing) { scrollbar-width: none; }
+html:not(.editing)::-webkit-scrollbar, html:not(.editing) body::-webkit-scrollbar { display: none; }
 @media (max-width: 600px) { .lede { font-size: 1.05rem; } }
-/* Phones: a tight U-turn into the footer logo (--turn: its largest radius). */
-@media (max-width: 600px) { .scroll-mark { --inset: 5px; --corner: 14px; --turn: 12px; } }
+/* Phones: a tight U-turn into the footer logo (--turn: its largest radius),
+   inset far enough to stay clear of iOS Safari's UIKit scroll indicator. */
+@media (max-width: 600px) { .scroll-mark { --inset: 10px; --corner: 14px; --turn: 12px; } }
 html.editing .scroll-mark { display: none; }
-@media print, (prefers-reduced-motion: reduce) { .scroll-mark { display: none; } }
+@media print, (prefers-reduced-motion: reduce) {
+  .scroll-mark { display: none; }
+  html:not(.editing) { scrollbar-width: auto; }
+  html:not(.editing)::-webkit-scrollbar, html:not(.editing) body::-webkit-scrollbar { display: initial; }
+}
