@@ -27,7 +27,7 @@
   let d = parse-date(m.at("date", default: none))
   draft-badge(m)
   if d != none { html.time(datetime: d, fmt-date(d)); [ ] }
-  link(label(m.slug), m.title)
+  html.a(href: m.url, m.title)
   if m.summary != none { html.p(class: "summary", m.summary) }
 })
 
@@ -35,7 +35,7 @@
   draft-badge(m)
   html.span(class: "status " + m.status, m.status)
   [ ]
-  link(label(m.slug), m.title)
+  html.a(href: m.url, m.title)
   if m.summary != none { html.p(class: "summary", m.summary) }
 })
 
@@ -82,7 +82,11 @@
 
 #let tag-page(tag) = context shell(title: "#" + tag, heading: [Tagged #raw("#" + tag)], kind: "index", path: "/tags/" + tag + "/", {
   let ms = metas().filter(m => tag in m.at("tags", default: ()))
-  html.ul(class: "list", ms.map(m => if m.kind == "post" { post-item(m) } else if m.kind == "note" { note-item(m) } else { html.li(link(label(m.slug), m.title)) }).join())
+  html.ul(class: "list", ms.map(m => if m.kind == "post" { post-item(m) } else if m.kind == "note" { note-item(m) } else { html.li(html.a(href: m.url, m.title)) }).join())
+})
+
+#let not-found-page() = shell(title: "Not found", heading: [Page not found], kind: "page", {
+  html.p([There is nothing at this address. Try the #html.a(href: "/", "home page"), the #html.a(href: "/blog/", "blog"), or the #html.a(href: "/garden/", "garden").])
 })
 
 // content/pages/blogroll.typ. The newest posts of the blogs in blogroll.txt,

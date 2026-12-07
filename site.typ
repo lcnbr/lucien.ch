@@ -3,7 +3,7 @@
 //   cargo site build                  (writes build/manifest.json, then compiles)
 //   typst compile --package-path vendor/typst/packages --features html,bundle --format bundle site.typ dist
 #import "lib/state.typ": current
-#import "lib/indexes.typ": tag-page, all-tags, rss, graph-data
+#import "lib/indexes.typ": tag-page, not-found-page, all-tags, rss, graph-data
 
 #let manifest = json("build/manifest.json")
 
@@ -24,11 +24,13 @@
   }) #label(entry.slug)]
 }
 
-// Generated pages: one per tag. They have no source file, so they are on no
-// page (`current`), and get no Edit link.
+// Generated pages: one per tag, plus 404.html (disables Cloudflare Pages SPA
+// fallback to /index.html on unknown routes). They have no source file, so
+// they are on no page (`current`), and get no Edit link.
 #context for tag in all-tags() {
   document("tags/" + tag + "/index.html", { current.update(none); tag-page(tag) })
 }
+#document("404.html", { current.update(none); not-found-page() })
 
 #context asset("feed.xml", rss())
 #context asset("garden/graph.json", json.encode(graph-data(), pretty: false))
