@@ -26,7 +26,7 @@ Here are five marks I have worked with—my own site logo first, followed by fou
 
 = My own mark: ― • • ― • •
 
-The dash-dot-dot-dash-dot-dot strip in the corner of this site is not Morse code. It is the letters *L U L U* reduced to one horizontal slice: the bottom bars of the two `L`s become the dashes, and the top tips of the two `U`s become the pairs of dots.#footnote[In a pinch, half of it even fits into two Unicode code points—the right-to-left override followed by `⩴` (`U+202E U+2A74`).]
+The dash-dot-dot-dash-dot-dot strip in the corner of this site is not Morse code. It is the letters *L U L U* reduced to one horizontal slice: the bottom bars of the two `L`s become the dashes, and the top tips of the two `U`s become the pairs of dots.#footnote[Stacked into two rows like the favicon, the whole mark fits into two ordinary Unicode code points: `=∷` (`U+003D` followed by `U+2237` _proportion_). Or, if you enjoy abusing the bidirectional algorithm, `⩴` (`U+2A74` _double colon equal_, `::=`) is its mirror image—wrapping it in a right-to-left override (`U+202E U+2A74 U+202C`) flips it into `=::` in fonts that ship an OpenType `rtlm` glyph for it.]
 
 #lulu-animation()
 
