@@ -1,5 +1,8 @@
 #import "/lib/page.typ": page
 #import "/lib/cv.typ": cv-data, langs, pdf-url
+#import "/lib/research.typ": format-authors-html
+#import "/lib/state.typ": preview
+#import "/lib/util.typ": parse-date
 
 // The CV itself lives in /lib/cv.typ (shared with the PDFs). Both languages
 // are on the page; the switch beside the meta line under the name shows one
@@ -69,6 +72,46 @@
   })
 })
 
+#let format-month-year(d, lang) = {
+  if d == none { "" } else { months.at(lang).at(d.month() - 1) + "\u{a0}" + str(d.year()) }
+}
+
+#let pub-entry(p, lang) = {
+  let d = parse-date(p.date)
+  let where = if p.journal != none { p.journal } else if p.arxiv != none { "arXiv:" + p.arxiv } else { "" }
+  html.li(class: "cv-entry", {
+    html.span(class: "cv-when", if d != none { format-month-year(d, lang) } else { p.year })
+    html.div(class: "cv-what", {
+      html.p(class: "cv-title", {
+        html.strong(html.a(href: p.url, p.title))
+        if where != "" { html.span(class: "cv-where", where) }
+      })
+      if p.authors.len() > 0 { html.p(format-authors-html(p.authors)) }
+      let links = ()
+      if p.doi != none { links.push(html.a(class: "quiet", href: "https://doi.org/" + p.doi, "DOI")) }
+      if p.arxiv != none { links.push(html.a(class: "quiet", href: "https://arxiv.org/abs/" + p.arxiv, "arXiv:" + p.arxiv)) }
+      if p.inspire != none { links.push(html.a(class: "quiet", href: p.inspire, "INSPIRE")) }
+      if links.len() > 0 { html.p(class: "research-links", links.join([ · ])) }
+    })
+  })
+}
+
+#let talk-entry(t, lang, l) = html.li(class: "cv-entry", {
+  html.span(class: "cv-when", if t.date != none { format-month-year(t.date, lang) } else { t.iso })
+  html.div(class: "cv-what", {
+    html.p(class: "cv-title", {
+      html.strong(if t.url != none { html.a(href: t.url, t.title) } else { t.title })
+      if t.location != none { html.span(class: "cv-where", t.location) }
+    })
+    html.p(t.event)
+    let links = ()
+    if t.slides != none { links.push(html.a(class: "quiet", href: t.slides, l.slides)) }
+    if t.url != none and t.url != t.slides { links.push(html.a(class: "quiet", href: t.url, l.event)) }
+    if t.post != none { links.push(html.a(class: "quiet", href: t.post, l.post)) }
+    if links.len() > 0 { html.p(class: "research-links", links.join([ · ])) }
+  })
+})
+
 #let club(c) = html.li(class: "cv-entry", {
   html.span(class: "cv-when", c.date)
   html.div(class: "cv-what", {
@@ -90,6 +133,18 @@
     html.ol(class: "cv-list", c.education.map(e => entry(e, lang, l.present)).join())
     html.h2(l.experience)
     html.ol(class: "cv-list", c.experience.map(e => entry(e, lang, l.present)).join())
+    if preview or c.publications.len() > 0 {
+      html.h2(l.publications)
+      if preview {
+        html.p(class: "meta", [Publications from INSPIRE-HEP are listed here on the site.])
+      } else {
+        html.ol(class: "cv-list", c.publications.map(p => pub-entry(p, lang)).join())
+      }
+    }
+    if c.talks.len() > 0 {
+      html.h2(l.talks)
+      html.ol(class: "cv-list", c.talks.map(t => talk-entry(t, lang, l)).join())
+    }
     html.h2(l.languages)
     html.p(c.languages.join(", "))
     html.h2(l.programming)

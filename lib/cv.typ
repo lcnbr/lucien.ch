@@ -182,17 +182,24 @@
   fr: [J'aime construire des choses, que ce soit en travaillant le bois, en réparant des vélos ou en bricolant de l'électronique. Le design est important pour moi, j'aime dessiner et faire des croquis. J'aime les activités en plein air, notamment la course à pied, la randonnée et l'escalade.],
 )
 
+#import "research.typ": publications, talks-for, format-authors-pdf, smart-link
+#import "util.typ": parse-date
+
 #let labels = (
   en: (
     title: "Curriculum Vitae", education: "Education", experience: "Experience",
+    publications: "Publications", talks: "Talks",
     languages: "Languages", programming: "Programming", clubs: "Clubs", hobbies: "Hobbies",
     present: "present", pdf: "Download PDF", other: "Version française",
+    slides: "Slides", event: "Event", post: "Post",
     summary: "Curriculum vitae of Lucien Huber, PhD student in theoretical physics.",
   ),
   fr: (
     title: "Curriculum Vitae", education: "Éducation", experience: "Expérience",
+    publications: "Publications", talks: "Présentations",
     languages: "Langues", programming: "Programmation", clubs: "Clubs", hobbies: "Hobbies",
     present: "aujourd'hui", pdf: "Télécharger le PDF", other: "English version",
+    slides: "Diapositives", event: "Événement", post: "Article",
     summary: "Curriculum vitae de Lucien Huber, doctorant en physique théorique.",
   ),
 )
@@ -215,6 +222,8 @@
     public: public,
     education: education.map(resolve),
     experience: experience.map(resolve),
+    publications: publications(),
+    talks: talks-for(lang),
     languages: languages.at(lang),
     programming: programming,
     clubs: clubs.map(resolve),
@@ -282,6 +291,63 @@
   grid(gutter: 3mm, columns: 1, ..steps.map(e => pdf-step(e, present)))
 }
 
+#let pdf-publication(p) = {
+  let dt = parse-date(p.date)
+  let when = if dt != none { month-year(dt) } else { p.year }
+  let where = if p.journal != none { p.journal } else if p.arxiv != none { "arXiv:" + p.arxiv } else { "" }
+  block(breakable: false, grid(
+    columns: (3cm, 1fr),
+    column-gutter: 2mm,
+    row-gutter: 1.5mm,
+    when,
+    grid(
+      columns: (1fr, auto),
+      column-gutter: 3mm,
+      align: (left, right),
+      text(size: 1.03em, strong(link(p.url, p.title))),
+      emph(where),
+    ),
+    [],
+    {
+      set par(justify: true)
+      set text(font: body-font)
+      format-authors-pdf(p.authors)
+      if p.journal != none and p.arxiv != none {
+        [ · ]
+        link("https://arxiv.org/abs/" + p.arxiv)[arXiv:#p.arxiv]
+      }
+    },
+  ))
+}
+
+#let pdf-talk(t, l) = {
+  let when = if t.date != none { month-year(t.date) } else { t.iso }
+  let where = if t.location != none { t.location } else { "" }
+  block(breakable: false, grid(
+    columns: (3cm, 1fr),
+    column-gutter: 2mm,
+    row-gutter: 1.5mm,
+    when,
+    grid(
+      columns: (1fr, auto),
+      column-gutter: 3mm,
+      align: (left, right),
+      text(size: 1.03em, strong(if t.url != none { smart-link(t.url, t.title) } else { t.title })),
+      emph(where),
+    ),
+    [],
+    {
+      set par(justify: true)
+      set text(font: body-font)
+      t.event
+      if t.slides != none and t.slides != t.url {
+        [ · ]
+        smart-link(t.slides, l.slides)
+      }
+    },
+  ))
+}
+
 #let pdf-club(c) = grid(
   gutter: 1.4mm, columns: (2fr, 1fr), align: (left, right),
   text(size: 1.03em, strong(c.name)), emph(c.date),
@@ -294,9 +360,18 @@
   set document(title: c.contact.name + " – " + l.title, author: c.contact.name)
   set page(paper: "a4")
   set text(lang: lang, font: heading-font, size: size)
+  show heading: set block(sticky: true)
   pdf-header(c)
   pdf-section(l.education, c.education, l.present)
   pdf-section(l.experience, c.experience, l.present)
+  if c.publications.len() > 0 {
+    heading(l.publications)
+    grid(gutter: 2.6mm, columns: 1, ..c.publications.map(pdf-publication))
+  }
+  if c.talks.len() > 0 {
+    heading(l.talks)
+    grid(gutter: 2.4mm, columns: 1, ..c.talks.map(t => pdf-talk(t, l)))
+  }
   grid(
     columns: (1fr, 1fr),
     gutter: 2mm,

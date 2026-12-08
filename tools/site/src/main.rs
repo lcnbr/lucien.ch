@@ -19,6 +19,7 @@ mod drafts;
 mod editor;
 mod manifest;
 mod mathml;
+mod publications;
 mod serve;
 mod util;
 
@@ -38,12 +39,13 @@ usage: cargo site <command> [options]
     --drafts           private build: include drafts, behind GitHub login
     --out DIR          output directory (default: dist/); emptied first, so it
                        may not be the repository, a source folder or a checkout
-    --offline          don't fetch the blogroll feeds (reuse the last fetch)
+    --offline          don't fetch the blogroll feeds or INSPIRE-HEP publications
   serve [PORT]         serve dist/ on PORT (default 8000) with the editor's headers
     --host ADDR        address to listen on (default 127.0.0.1; 0.0.0.0 lets
                        other devices, such as a phone, reach it)
     --dir DIR          serve DIR instead of dist/ (say, a --drafts --out DIR build)
   blogroll FILE...     parse local feed files and print what the blogroll keeps
+  publications         fetch publications from INSPIRE-HEP into build/publications.json
   mathml-fix DIR       apply the MathML fix-up to every .html file under DIR
 ";
 
@@ -68,6 +70,7 @@ fn run() -> Result<()> {
                 blogroll::print_files(&rest)
             }
         }
+        "publications" => publications::write(&root()?, false),
         "mathml-fix" => {
             let dir = rest.first().context("mathml-fix needs a directory")?;
             println!("mathml_fix: {} files changed", mathml::fix_tree(Path::new(dir))?);
@@ -161,10 +164,11 @@ fn build(o: &BuildOptions) -> Result<()> {
         m.assets.len()
     );
 
-    // Feeds for /blogroll/. CI sets BLOGROLL_OFFLINE=1 on the drafts build so
-    // it reuses the public build's fetch.
+    // Feeds for /blogroll/ and publications from INSPIRE-HEP. CI sets
+    // BLOGROLL_OFFLINE=1 on the drafts build so it reuses the public build's fetch.
     let offline = o.offline || std::env::var("BLOGROLL_OFFLINE").as_deref() == Ok("1");
     blogroll::write(&root, offline)?;
+    publications::write(&root, offline)?;
 
     if dist.exists() {
         fs::remove_dir_all(&dist).with_context(|| format!("removing {}", dist.display()))?;

@@ -22,9 +22,9 @@ phone) reach it, and `--dir DIR` serves another build than `dist/`.
 `cargo site` is the build tool in [`tools/site/`](tools/site) (an alias in
 `.cargo/config.toml`; the first run compiles it). `cargo site build` writes
 `build/manifest.json` (every content file with its slug, output path and git
-dates), fetches the blogroll, runs
-`typst compile --package-path vendor/typst/packages --features html,bundle --format bundle site.typ dist`, then
-applies a small MathML fix-up (see below).
+dates), fetches the blogroll and INSPIRE-HEP publications (`build/publications.json`),
+runs `typst compile --package-path vendor/typst/packages --features html,bundle --format bundle site.typ dist`,
+then applies a small MathML fix-up (see below).
 
 ## Writing
 
@@ -72,6 +72,13 @@ Inline $a^2 + b^2 = c^2$, display math, and a link to #n(<berry-phase>)[a note].
   margin on wide screens, and a tap-to-unfold note on phones. Keep them inline
   (no display math or paragraphs inside).
 - **Data for plots:** put CSV/JSON in `data/` and read it with `csv("/data/...")`.
+
+## Talks and publications
+
+`/about/` lists publications (fetched at build time from INSPIRE-HEP into
+`build/publications.json`, updated by the daily CI rebuild) and talks
+(maintained in `lib/research.typ`), followed by theses. Both lists are also
+included on `/cv/` and in the generated CV PDFs.
 
 ## CV
 
