@@ -363,6 +363,14 @@ section[role="doc-endnotes"] { display: none; }
 .hover-card .sidenote, .window .sidenote { display: none !important; }
 .hover-card .sidenote-number, .window .sidenote-number { pointer-events: none; color: inherit; }
 
+/* While editing, keep footnotes open inline so they stay visible across live
+   recompiles instead of collapsing; clicking the number still toggles them. */
+html.editing .sidenote, html[data-edit-preview] .sidenote { display: block; }
+html.editing .sidenote-toggle:checked + .sidenote { display: none; }
+@media (max-width: 1099px) {
+  html[data-edit-preview] .sidenote-toggle:checked + .sidenote { display: none; }
+}
+
 /* Wide screens: notes sit in the right margin beside the line that cites them,
    and the column shifts left so text and margin are centred together. */
 @media (min-width: 1100px) {

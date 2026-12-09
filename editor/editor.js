@@ -663,7 +663,9 @@ function showPreview(html, path, { url = path ? urlFor(path) : null, anchor: exp
   // Site-absolute paths (/assets/style.css, /blog/…) resolve from the site root,
   // which is the editor's parent directory, wherever the site is served from.
   const root = SITE_ROOT.href;
-  ui.preview.srcdoc = html.replace("<head>", '<head><base target="_blank">')
+  ui.preview.srcdoc = html
+    .replace(/<html\b/i, '<html data-edit-preview=""')
+    .replace("<head>", '<head><base target="_blank">')
     .replace(/(\s(?:href|src))="\/(?!\/)/g, `$1="${root}`);
 }
 
