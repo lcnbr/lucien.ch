@@ -70,9 +70,9 @@
   } else { grid(columns: columns, gutter: 0.75em, ..items.pos()) }
 }
 
-// Link to a label on another thesis page (a plain "#" link in the editor preview,
+// Link to a label on another thesis page (resolved by the editor in preview,
 // where other pages are not compiled).
-#let xref(target, body) = if preview { link("#", body) } else { link(target, body) }
+#let xref(target, body) = if preview { link("#" + str(target), body) } else { link(target, body) }
 
 #let chapter-nav(chapters, number) = {
   let i = chapters.position(c => c.number == number)
@@ -115,6 +115,6 @@
 #let thesis-list() = html.ul(class: "list", theses.pairs().map(((key, t)) => html.li({
   html.span(class: "list-meta", t.date.split(" ").last())
   [ ]
-  if preview { link("#", t.title) } else { link(label(key), t.title) }
+  if preview { link("#" + key, t.title) } else { link(label(key), t.title) }
   html.p(class: "summary", [#t.degree, #t.school. #t.summary])
 })).join())

@@ -47,10 +47,13 @@
 })
 
 // A list of pages, or in the editor's preview (where there are none) a line
-// saying what goes there.
-#let listing(items, what) = {
+// saying what goes there (hydrated with clickable links by editor.js).
+#let listing(items, what, kind: none) = {
   if items.len() > 0 { html.ul(class: "list", items.join()) }
-  else if preview { html.p(class: "meta", [#what listed here on the site.]) }
+  else if preview {
+    let attrs = if kind != none { (class: "meta", "data-preview-list": kind) } else { (class: "meta",) }
+    html.elem("p", attrs: attrs, [#what listed here on the site.])
+  }
 }
 
 // content/index.typ. `lede`, set large, is the home page's heading.
@@ -58,16 +61,16 @@
   html.h1(class: "lede", lede)
   body
   section-head("Recent posts", href: "/blog/", more: "All posts →")
-  listing(posts().slice(0, calc.min(5, posts().len())).map(post-item), [The five newest posts are])
+  listing(posts().slice(0, calc.min(5, posts().len())).map(post-item), [The five newest posts are], kind: "home-posts")
   section-head("Recently tended in the garden", href: "/garden/", more: "The garden →")
-  listing(notes().slice(0, calc.min(5, notes().len())).map(note-item), [The five notes changed last are])
+  listing(notes().slice(0, calc.min(5, notes().len())).map(note-item), [The five notes changed last are], kind: "home-notes")
 })
 
 // content/posts/index.typ.
 #let blog-index(lede: none, body) = context shell(title: "Blog", heading: [Blog], kind: "index", path: "/blog/", {
   if lede != none { html.p(class: "lede", lede) }
   body
-  listing(posts().map(post-item), [All posts, newest first, are])
+  listing(posts().map(post-item), [All posts, newest first, are], kind: "blog")
 })
 
 // content/garden/index.typ.
@@ -75,7 +78,7 @@
   if lede != none { html.p(class: "lede", lede) }
   body
   html.elem("div", attrs: (class: "garden-graph"))
-  listing(notes().map(note-item), [All notes are])
+  listing(notes().map(note-item), [All notes are], kind: "garden")
 })
 
 #let all-tags() = metas().map(m => m.at("tags", default: ())).flatten().dedup().sorted()
@@ -101,7 +104,7 @@
   if lede != none { html.p(class: "lede", lede) }
   body
   if preview {
-    html.p(class: "meta", [The newest posts of the blogs in blogroll.txt are listed here on the site.])
+    html.elem("p", attrs: (class: "meta", "data-preview-list": "blogroll"), [The newest posts of the blogs in blogroll.txt are listed here on the site.])
   } else if data.posts.len() == 0 {
     html.p(class: "meta", [No posts fetched in this build.])
   } else {

@@ -43,10 +43,9 @@
     list.addEventListener("click", e => {
       const li = e.target.closest("li");
       const item = li && results[+li.dataset.i];
-      if (item && item.action && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+      if (item && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
         e.preventDefault();
-        dialog.close();
-        item.action();
+        go(item, false);
       }
     });
     list.addEventListener("mousemove", e => {
@@ -121,7 +120,7 @@
       const li = document.createElement("li");
       li.id = "search-r" + i; li.dataset.i = i; li.setAttribute("role", "option");
       const a = document.createElement("a");
-      a.href = r.url;
+      a.href = r.action ? r.url : new URL(r.url, ROOT).href;
       const t = document.createElement("span"); t.className = "search-title"; t.textContent = r.title.replace(/ · .*$/, "");
       const where = document.createElement("span"); where.className = "search-where";
       if (r.where) {
@@ -155,8 +154,12 @@
 
   function go(item, newTab) {
     if (item.action && !newTab) { dialog.close(); item.action(); return; }
-    if (newTab) window.open(item.url, "_blank", "noopener");
-    else { dialog.close(); location.href = item.url; }
+    const href = new URL(item.url, ROOT).href;
+    if (newTab) { window.open(href, "_blank", "noopener"); return; }
+    dialog.close();
+    if (window.dispatchEvent(new CustomEvent("lucien:navigate", { cancelable: true, detail: { url: href } }))) {
+      location.href = href;
+    }
   }
 
   document.addEventListener("click", e => { if (e.target.closest(".search-open")) { e.preventDefault(); open(); } });

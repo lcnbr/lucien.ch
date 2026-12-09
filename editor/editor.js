@@ -22,6 +22,7 @@ const REPO = { owner: "lcnbr", repo: "lucien.ch" };
 const SOURCE_DIRS = ["content/", "lib/", "data/"];
 const TEXT_EXT = /\.(typ|csv|json|toml|ya?ml|bib|txt|md|svg|xml|js)$/i;
 const VENDOR = new URL("./vendor/", import.meta.url);
+const SITE_ROOT = new URL("../", import.meta.url);
 const OFFICIAL_PACKAGES = "https://packages.typst.org";
 let BUILD = { branch: "main" };
 const store = {
@@ -377,10 +378,127 @@ function externalTargets(path) {
   }
   return out;
 }
+const NAV_SECTIONS = [
+  { href: "/blog/", also: ["/tags/"] },
+  { href: "/garden/", also: ["/notes/"] },
+  { href: "/about/", also: ["/cv/", "/blogroll/", "/research/"] },
+];
+function syncNavCurrent(doc, url) {
+  if (!url) return;
+  const section = NAV_SECTIONS.find(s => url.startsWith(s.href) || s.also.some(a => url.startsWith(a)));
+  for (const a of doc.querySelectorAll(".site-header nav a[href]")) {
+    const href = a.getAttribute("href") || "";
+    const match = section && (href === section.href || href.endsWith(section.href));
+    if (match) a.setAttribute("aria-current", url === section.href ? "page" : "true");
+    else a.removeAttribute("aria-current");
+  }
+}
+
+// Cache fetched published pages so listing pages (/, /blog/, /garden/, /notes/,
+// /blogroll/) and generated pages (/tags/…) stay browsable while editing.
+const publishedPages = new Map();
+function fetchPublishedPage(url) {
+  if (!publishedPages.has(url)) {
+    publishedPages.set(url, fetch(siteHref(url)).then(async r => {
+      if (!r.ok || !/html/i.test(r.headers.get("content-type") || "")) return null;
+      return new DOMParser().parseFromString(await r.text(), "text/html");
+    }).catch(() => null));
+  }
+  return publishedPages.get(url);
+}
+
+function buildFallbackList(doc, filterFn, limit = Infinity) {
+  const ul = doc.createElement("ul");
+  ul.className = "list";
+  const paths = [...files.keys()].filter(filterFn)
+    .sort((a, b) => noteName(a).localeCompare(noteName(b)) || a.localeCompare(b))
+    .slice(0, limit);
+  for (const p of paths) {
+    const li = doc.createElement("li");
+    if (files.get(p)?.sha === null) {
+      const badge = doc.createElement("span");
+      badge.className = "draft-badge"; badge.textContent = "draft";
+      li.append(badge, " ");
+    }
+    const a = doc.createElement("a");
+    a.href = urlFor(p);
+    a.dataset.editPath = p;
+    a.textContent = noteName(p);
+    li.append(a);
+    ul.append(li);
+  }
+  return ul;
+}
+
+function prependLocalDrafts(doc, ul, filterFn) {
+  const existing = new Set([...ul.querySelectorAll("a[href]")].map(a => normalizeSiteUrl(a.getAttribute("href"))?.url).filter(Boolean));
+  const localDrafts = [...files.entries()]
+    .filter(([p, f]) => f.sha === null && filterFn(p) && !existing.has(urlFor(p)))
+    .map(([p]) => p);
+  for (const p of localDrafts.reverse()) {
+    const li = doc.createElement("li");
+    const badge = doc.createElement("span");
+    badge.className = "draft-badge"; badge.textContent = "draft";
+    const a = doc.createElement("a");
+    a.href = urlFor(p);
+    a.dataset.editPath = p;
+    a.textContent = noteName(p);
+    li.append(badge, " ", a);
+    ul.prepend(li);
+  }
+}
+
+function listingKind(el, path, index) {
+  if (el.dataset.previewList) return el.dataset.previewList;
+  if (path === "content/index.typ") return index === 0 ? "home-posts" : "home-notes";
+  if (path === "content/posts/index.typ") return "blog";
+  if (path === "content/garden/index.typ") return "garden";
+  if (path === "content/notes/index.typ") return "notes";
+  if (path === "content/pages/blogroll.typ") return "blogroll";
+  return null;
+}
+
+async function hydrateListing(doc, path) {
+  const marked = [...doc.querySelectorAll("[data-preview-list]")];
+  const placeholders = marked.length ? marked
+    : [...doc.querySelectorAll("main p.meta")].filter(p => /listed here on the site\.|lists notes here by vault/.test(p.textContent));
+  if (!placeholders.length) return false;
+  const pub = await fetchPublishedPage(urlFor(path));
+  const pubLists = pub ? [...pub.querySelectorAll("main ul.list")] : [];
+  let changed = false;
+  placeholders.forEach((el, i) => {
+    const kind = listingKind(el, path, i);
+    if (!kind) return;
+    if (kind === "home-posts" || kind === "home-notes" || kind === "blog" || kind === "garden") {
+      const filterFn = kind === "home-posts" || kind === "blog" ? isBlogPost : isGardenNote;
+      const src = pubLists[kind === "home-notes" ? 1 : 0];
+      const ul = src ? doc.importNode(src, true) : buildFallbackList(doc, filterFn, kind.startsWith("home-") ? 5 : Infinity);
+      if (src) prependLocalDrafts(doc, ul, filterFn);
+      if (ul.children.length) { el.replaceWith(ul); changed = true; }
+    } else if (kind === "notes") {
+      const items = pub ? [...pub.querySelectorAll("main article > .section-head, main article > details.archive-folder")] : [];
+      if (items.length) {
+        el.replaceWith(...items.map(n => doc.importNode(n, true)));
+        changed = true;
+      } else {
+        const ul = buildFallbackList(doc, isArchivedNote);
+        if (ul.children.length) { el.replaceWith(ul); changed = true; }
+      }
+    } else if (kind === "blogroll" && pub) {
+      const items = [...pub.querySelectorAll("main > .section-head, main > ul.list.feed")];
+      if (items.length) {
+        el.replaceWith(...items.map(n => doc.importNode(n, true)));
+        changed = true;
+      }
+    }
+  });
+  return changed;
+}
+
 // In the single-page preview, links to other pages (and to labels on them)
 // come out as "#label", pointing at a hidden stand-in. Send them to the page.
 // A target on no published page (a draft) becomes plain words, as on the site.
-function fixLinks(html, path, text) {
+async function preparePreview(html, path, text) {
   const own = labelsDefined(text), ext = externalTargets(path);
   const doc = new DOMParser().parseFromString(html, "text/html");
   if (isGardenNote(path)) {
@@ -390,7 +508,6 @@ function fixLinks(html, path, text) {
       renderOpenFiles();
     }
   }
-  let changed = false;
   for (const a of doc.querySelectorAll('a[href^="#"]')) {
     const l = decodeURIComponent(a.getAttribute("href").slice(1));
     if (!l || own.has(l) || doc.getElementById(l) && !doc.getElementById(l).closest("[hidden]")) continue;
@@ -401,9 +518,10 @@ function fixLinks(html, path, text) {
       if (target.anchor) a.dataset.editAnchor = target.anchor;
     }
     else { const s = doc.createElement("span"); s.className = "draft-link"; s.append(...a.childNodes); a.replaceWith(s); }
-    changed = true;
   }
-  return changed ? "<!DOCTYPE html>\n" + doc.documentElement.outerHTML : html;
+  syncNavCurrent(doc, urlFor(path));
+  await hydrateListing(doc, path);
+  return "<!DOCTYPE html>\n" + doc.documentElement.outerHTML;
 }
 function withLabelStubs(path, text) {
   const own = labelsDefined(text);
@@ -465,35 +583,64 @@ async function compile(seq) {
   if (seq !== compileSeq) return;
   showDiagnostics(result.diagnostics);
   if (!compiled) step("");
-  showPreview(fixLinks(fixMathML(result.output), main, mainText), main); compiled = true;
+  const previewHtml = await preparePreview(fixMathML(result.output), main, mainText);
+  if (seq !== compileSeq) return;
+  browsingUrl = null;
+  showPreview(previewHtml, main); compiled = true;
   if (!drafts.has(current) && !savingPaths.size) setStatus(`Compiled in ${Math.round(performance.now() - t0)} ms`);
 }
 
-let previewPath = null, previewJump = null;
-function showPreview(html, path) {
-  const changedPage = previewPath !== null && previewPath !== path;
-  const anchor = previewJump?.path === path ? previewJump.anchor : null;
+let previewPath = null, previewUrl = null, previewJump = null, previewFromHistory = false, browsingUrl = null;
+function wirePreviewNavigation(doc, win) {
+  doc.addEventListener("click", e => {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+    const link = e.target.closest("a[href]");
+    if (!link || link.hasAttribute("download")) return;
+    if (link.dataset.editPath) {
+      e.preventDefault();
+      openReference(link.dataset.editPath, link.dataset.editAnchor || "");
+      return;
+    }
+    const rawHref = link.getAttribute("href") || "";
+    if (rawHref.startsWith("#")) return;
+    const target = link.getAttribute("target");
+    if (target && target !== "_self") return;
+    if (openUrl(link.href)) e.preventDefault();
+  });
+  win.addEventListener("lucien:navigate", e => {
+    if (e.detail?.url && openUrl(e.detail.url)) e.preventDefault();
+  });
+}
+
+function showPreview(html, path, { url = path ? urlFor(path) : null, anchor: explicitAnchor = null, fromHistory = previewFromHistory, browseOnly = false } = {}) {
+  const nextUrl = url ?? (path ? urlFor(path) : null);
+  const changedPage = previewUrl !== null && previewUrl !== nextUrl;
+  const anchor = explicitAnchor || (previewJump?.path === path ? previewJump.anchor : null);
   previewPath = path;
+  previewUrl = nextUrl;
   previewJump = null;
-  if (EMBED) { toHost({ type: "preview", html, changedPage, anchor }); return; }
+  previewFromHistory = false;
+  if (EMBED) {
+    toHost({
+      type: "preview", html, path, url: nextUrl, changedPage, anchor, fromHistory, browseOnly,
+      localDraft: !!(path && files.get(path)?.sha === null),
+    });
+    return;
+  }
   let y = 0;
   try { y = ui.preview.contentWindow.scrollY; } catch {} // a page the browser won't let us read
   ui.preview.onload = () => {
     try {
-      const destination = anchor && ui.preview.contentDocument.getElementById(anchor);
+      const doc = ui.preview.contentDocument, win = ui.preview.contentWindow;
+      const destination = anchor && doc.getElementById(anchor);
       if (destination) destination.scrollIntoView();
-      else ui.preview.contentWindow.scrollTo(0, changedPage ? 0 : y);
-      ui.preview.contentDocument.addEventListener("click", e => {
-        const link = e.target.closest("a[data-edit-path]");
-        if (link && e.button === 0 && !e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
-          e.preventDefault(); openReference(link.dataset.editPath, link.dataset.editAnchor);
-        }
-      });
+      else win.scrollTo(0, changedPage ? 0 : y);
+      wirePreviewNavigation(doc, win);
     } catch {}
   };
   // Site-absolute paths (/assets/style.css, /blog/…) resolve from the site root,
   // which is the editor's parent directory, wherever the site is served from.
-  const root = new URL("../", import.meta.url).href;
+  const root = SITE_ROOT.href;
   ui.preview.srcdoc = html.replace("<head>", '<head><base target="_blank">')
     .replace(/(\s(?:href|src))="\/(?!\/)/g, `$1="${root}`);
 }
@@ -695,9 +842,42 @@ function refreshDirty() {
 // A site path as a link from here; adds index.html where the host needs it
 // (i.e. when this page itself was opened as …/index.html).
 function siteHref(p) {
-  const u = new URL(p.replace(/^\//, ""), new URL("../", import.meta.url));
+  const u = new URL(p.replace(/^\//, ""), SITE_ROOT);
   if (/\/index\.html$/.test(location.pathname) && u.pathname.endsWith("/")) u.pathname += "index.html";
   return u.href;
+}
+
+const NON_PAGE_EXT = /\.(pdf|xml|json|zip|png|jpe?g|gif|svg|webp|avif|ico|css|js|mjs|woff2?|ttf|otf|wasm|gz|tar|txt|bib|csv)$/i;
+function normalizeSiteUrl(raw) {
+  if (!raw) return null;
+  let u;
+  try { u = new URL(raw, SITE_ROOT); } catch { return null; }
+  if (u.origin !== SITE_ROOT.origin) return null;
+  const base = SITE_ROOT.pathname.replace(/\/?$/, "/");
+  if (!u.pathname.startsWith(base)) return null;
+  let rel = "/" + u.pathname.slice(base.length);
+  rel = rel.replace(/\/index\.html$/i, "/");
+  if (rel !== "/" && !rel.endsWith("/") && !/\.[^/]+$/.test(rel)) rel += "/";
+  return { url: rel, anchor: u.hash ? decodeURIComponent(u.hash.slice(1)) : "", raw: u };
+}
+
+function editLinkTarget(raw) {
+  const info = normalizeSiteUrl(raw);
+  if (!info || info.url !== "/edit/" || !info.raw.hash) return null;
+  const path = decodeURIComponent(info.raw.hash.replace(/^#!?/, ""));
+  return files.has(path) ? { path, anchor: "" } : null;
+}
+
+function pathForUrl(raw) {
+  const info = normalizeSiteUrl(raw);
+  if (!info) return null;
+  const { url, anchor } = info;
+  if (url === "/edit/" || url.startsWith("/edit/") || url.startsWith("/assets/") ||
+      url.startsWith("/pagefind/") || url.startsWith("/talks/") || NON_PAGE_EXT.test(url)) return null;
+  for (const path of files.keys()) {
+    if (isPage(path) && place(path)?.url === url) return { path, url, anchor };
+  }
+  return { path: null, url, anchor };
 }
 
 // Slug and URL of a content file, as the site build names them
@@ -812,10 +992,20 @@ const proseSpellcheck = [
   }, { decorations: plugin => plugin.decorations }),
 ];
 
-async function open(path) {
+async function open(path, { fromHistory = false } = {}) {
   if (!files.has(path)) return;
   const seq = ++openSeq;
-  if (path === current) { refreshDirty(); return; }
+  if (path === current) {
+    if (browsingUrl !== null) {
+      browsingUrl = null;
+      previewFromHistory = fromHistory;
+      if (pageMain) ui.view.href = siteHref(urlFor(pageMain));
+      if (!EMBED && !fromHistory) history.pushState({ path }, "", HASH + path);
+      scheduleCompile(0);
+    }
+    refreshDirty();
+    return;
+  }
   setStatus("Opening…", "busy");
   let main = isPage(path) ? path : pageMain;
   try {
@@ -836,7 +1026,9 @@ async function open(path) {
     previous.lsp = lspSlot.get(view.state)?.length ? lsp : null;
   }
   const f = files.get(path);
-  current = path; pageMain = main; openFiles.add(path);
+  const hadCurrent = current !== null;
+  current = path; pageMain = main; openFiles.add(path); browsingUrl = null;
+  previewFromHistory = fromHistory;
   if (drafts.has(path) && drafts.get(path) === f.saved) rememberDraft(path, undefined);
   const doc = drafts.get(path) ?? f.text;
   const state = f.state ?? EditorState.create({ doc, extensions: extensions() });
@@ -847,25 +1039,70 @@ async function open(path) {
   ui.diagnostics.replaceChildren();
   renderOpenFiles();
   if (pageMain) ui.view.href = siteHref(urlFor(pageMain));
-  if (!EMBED && !compiled && pageMain && files.get(pageMain).sha !== null) ui.preview.src = siteHref(urlFor(pageMain));
-  if (hashPath() !== path) history.replaceState(null, "", HASH + path);
+  if (!EMBED && !compiled && pageMain && files.get(pageMain).sha !== null) {
+    ui.preview.onload = () => {
+      try { wirePreviewNavigation(ui.preview.contentDocument, ui.preview.contentWindow); } catch {}
+    };
+    ui.preview.src = siteHref(urlFor(pageMain));
+  }
+  if (EMBED) {
+    if (hashPath() !== path) history.replaceState(null, "", HASH + path);
+  } else if (!fromHistory && hadCurrent && (hashPath() !== path || history.state?.browseUrl)) {
+    history.pushState({ path }, "", HASH + path);
+  } else if (hashPath() !== path || !history.state?.path) {
+    history.replaceState({ path }, "", HASH + path);
+  }
   refreshDirty();
   scheduleCompile(0);
 }
 
-async function openReference(path, anchor) {
-  if (current !== path) await open(path);
+async function openReference(path, anchor = "", { fromHistory = false } = {}) {
+  if (current !== path || browsingUrl !== null) await open(path, { fromHistory });
   if (current !== path) return;
   if (anchor) {
     for (const [label, , pos] of labelDefinitions(view.state.doc.toString())) {
       if (label !== anchor) continue;
       view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
-      previewJump = { path, anchor };
-      scheduleCompile(0);
       break;
     }
+    previewJump = { path, anchor };
+    scheduleCompile(0);
   }
   view.focus();
+}
+
+async function browsePage(url, anchor = "", { fromHistory = false } = {}) {
+  const seq = ++compileSeq;
+  clearTimeout(compileTimer);
+  setStatus("Opening " + url + "…", "busy");
+  const pub = await fetchPublishedPage(url);
+  if (seq !== compileSeq) return;
+  if (!pub || !pub.querySelector("main")) {
+    setStatus("No editable source for " + url, "error");
+    return;
+  }
+  const clone = pub.cloneNode(true);
+  syncNavCurrent(clone, url);
+  clone.querySelectorAll(".comments").forEach(el => el.remove());
+  browsingUrl = url;
+  ui.view.href = siteHref(url);
+  if (!EMBED && !fromHistory) history.pushState({ browseUrl: url, path: current }, "", HASH + (current || ""));
+  showPreview("<!DOCTYPE html>\n" + clone.documentElement.outerHTML, null, { url, anchor, fromHistory, browseOnly: true });
+  setStatus("Viewing " + url + " · pick a page to edit");
+}
+
+function openUrl(raw, { anchor = "", fromHistory = false } = {}) {
+  const editTarget = editLinkTarget(raw);
+  if (editTarget) {
+    openReference(editTarget.path, anchor || editTarget.anchor, { fromHistory });
+    return true;
+  }
+  const target = pathForUrl(raw);
+  if (!target) return false;
+  const hash = anchor || target.anchor;
+  if (target.path) openReference(target.path, hash, { fromHistory });
+  else browsePage(target.url, hash, { fromHistory });
+  return true;
 }
 
 function extensions() {
@@ -1438,10 +1675,22 @@ installQuickSwitcher({
   trigger: $("quick-open"), entries: fileEntries,
   choose: async path => { await open(path); if (current === path) view.focus(); },
 });
-window.addEventListener("hashchange", () => { const p = hashPath(); if (p && p !== current) open(p); });
+window.addEventListener("hashchange", () => {
+  if (history.state?.browseUrl) return;
+  const p = hashPath();
+  if (p && (p !== current || browsingUrl !== null)) open(p, { fromHistory: true });
+});
+if (!EMBED) window.addEventListener("popstate", e => {
+  if (e.state?.browseUrl) { browsePage(e.state.browseUrl, "", { fromHistory: true }); return; }
+  const p = e.state?.path || hashPath();
+  if (p && (p !== current || browsingUrl !== null)) open(p, { fromHistory: true });
+});
 window.addEventListener("beforeunload", e => { if (drafts.size) e.preventDefault(); });
 if (EMBED) window.addEventListener("message", e => {
-  if (e.source === window.parent && e.origin === location.origin && e.data?.type === "open-source") openReference(e.data.path, e.data.anchor);
+  if (e.source !== window.parent || e.origin !== location.origin) return;
+  const d = e.data || {};
+  if (d.type === "open-source" && d.path) openReference(d.path, d.anchor || "", { fromHistory: !!d.fromHistory });
+  else if (d.type === "open-url" && d.url) openUrl(d.url, { anchor: d.anchor || "", fromHistory: !!d.fromHistory });
 });
 
 (async () => {
@@ -1487,7 +1736,7 @@ if (EMBED) window.addEventListener("message", e => {
   const pages = [...files.keys()].filter(isPage).sort();
   const first = files.has(wanted) && TEXT_EXT.test(wanted) ? wanted : pages.find(isGardenNote) ?? pages[0];
   if (!first) { step(""); setStatus(`No pages to edit on branch "${branch}" (change it under ⚙)`, "error"); return; }
-  await open(first);
+  await open(first, { fromHistory: true });
   $("quick-open").disabled = false; $("new").disabled = false;
   if (wanted && wanted !== first) console.warn(`[edit] ${wanted} isn't on branch ${branch}; opened ${first}`);
   await loadLabelIndex();

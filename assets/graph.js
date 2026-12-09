@@ -2,15 +2,33 @@
 // with ordinary HTML links over an SVG edge layer.
 (() => {
   const root = new URL("../", document.currentScript.src);
-  const targets = document.querySelectorAll(".garden-graph, .local-graph");
-  if (!targets.length) return;
-  fetch(new URL("garden/graph.json", root))
-    .then(response => {
-      if (!response.ok) throw new Error(response.statusText);
-      return response.json();
-    })
-    .then(data => targets.forEach(el => draw(el, data)))
-    .catch(error => console.warn("Could not load garden graph", error));
+  let dataPromise = null;
+  function loadData() {
+    if (!dataPromise) {
+      dataPromise = fetch(new URL("garden/graph.json", root))
+        .then(response => {
+          if (!response.ok) throw new Error(response.statusText);
+          return response.json();
+        })
+        .catch(error => {
+          dataPromise = null;
+          console.warn("Could not load garden graph", error);
+          return null;
+        });
+    }
+    return dataPromise;
+  }
+  function drawAll(scope = document) {
+    const targets = [...scope.querySelectorAll(".garden-graph, .local-graph")]
+      .filter(el => !el.querySelector(".graph-plot"));
+    if (!targets.length) return;
+    loadData().then(data => {
+      if (!data) return;
+      targets.forEach(el => { if (el.isConnected && !el.querySelector(".graph-plot")) draw(el, data); });
+    });
+  }
+  window.__lucienDrawGraphs = drawAll;
+  drawAll(document);
 
   function draw(el, { nodes, links }) {
     if (!nodes.length || nodes.some(n => !Number.isFinite(n.x) || !Number.isFinite(n.y))) return;
