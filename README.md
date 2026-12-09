@@ -164,6 +164,12 @@ One-time setup (free Cloudflare Zero Trust plan):
    in the workflow; the `DRAFTS_ACCESS_TEAM` / `DRAFTS_ACCESS_AUD`
    [Actions variables](https://github.com/lcnbr/lucien.ch/settings/variables/actions)
    override them. The AUD tag is the `kid=` value in the Access login URL.
+5. Optional, to save from the browser editor on the drafts site without storing
+   a token in each browser: add a fine-grained GitHub PAT (`Contents: read and
+   write` for this repo) as an encrypted `GITHUB_TOKEN` secret on the
+   `lucien-ch-drafts` Pages project (Settings → Variables and Secrets). The
+   drafts worker proxies `/api/gh/…` to `api.github.com` only after Cloudflare
+   Access verifies your login.
 
 The build finds drafts by reading the template call before compiling;
 the templates check again during the compile and stop the public build if a

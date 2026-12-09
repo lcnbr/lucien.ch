@@ -95,13 +95,14 @@
   <dialog id="settings-dialog">
     <form method="dialog">
       <h2>GitHub access</h2>
-      <p>Saving commits straight to <code id="repo-name"></code>. Create a
+      <p id="settings-note-token">Saving commits straight to <code id="repo-name"></code>. Create a
         <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a>
         for this repository only, with <b>Contents: read and write</b>. It is kept in this browser's local storage and sent only to api.github.com.</p>
-      <label>Token <input id="token" type="password" autocomplete="off" spellcheck="false"></label>
+      <p id="settings-note-server" hidden>Authenticated by the drafts site for <code id="repo-name-server"></code> — no browser token needed. You can still pick a branch below.</p>
+      <label id="token-field">Token <input id="token" type="password" autocomplete="off" spellcheck="false"></label>
       <label>Branch <input id="branch" type="text" spellcheck="false"></label>
       <menu>
-        <button value="forget" type="submit" class="quiet">Forget token</button>
+        <button id="forget-token" value="forget" type="submit" class="quiet">Forget token</button>
         <button value="cancel" type="submit">Cancel</button>
         <button value="ok" type="submit" class="primary">Save settings</button>
       </menu>

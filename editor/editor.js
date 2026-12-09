@@ -131,10 +131,32 @@ setInterval(() => {
 const backendName = () => (typeof SharedArrayBuffer !== "undefined" && self.crossOriginIsolated) ? "worker" : (typeof WebAssembly.Suspending === "function" ? "JSPI" : "none");
 
 // ---- GitHub ------------------------------------------------------------------
+// On the private drafts site, _worker.js proxies /api/gh/… behind Cloudflare
+// Access using a Cloudflare Pages GITHUB_TOKEN secret, so no PAT is needed in
+// the browser. On the public site, requests go straight to api.github.com with
+// the browser's localStorage token.
+let serverAuth = false;
+const hasAuth = () => serverAuth || !!store.token;
+async function detectServerAuth() {
+  try {
+    const r = await fetch(new URL("api/gh/status", SITE_ROOT), { headers: { "X-Lucien-Edit": "1" } });
+    if (!r.ok || !/json/i.test(r.headers.get("content-type") || "")) return false;
+    const j = await r.json();
+    return !!(j && j.ok && j.configured);
+  } catch { return false; }
+}
+
 async function gh(path, opts = {}) {
   const headers = { Accept: "application/vnd.github+json", ...(opts.headers || {}) };
-  if (store.token) headers.Authorization = "Bearer " + store.token;
-  const r = await fetch("https://api.github.com" + path, { ...opts, headers });
+  let url;
+  if (serverAuth && !store.token) {
+    headers["X-Lucien-Edit"] = "1";
+    url = new URL("api/gh" + path, SITE_ROOT).href;
+  } else {
+    if (store.token) headers.Authorization = "Bearer " + store.token;
+    url = "https://api.github.com" + path;
+  }
+  const r = await fetch(url, { ...opts, headers });
   if (!r.ok) {
     let msg = r.status + " " + r.statusText;
     try { msg = (await r.json()).message || msg; } catch {}
@@ -181,7 +203,7 @@ async function loadFile(path) {
 async function fetchFile(path, f) {
   const encoded = path.split("/").map(encodeURIComponent).join("/");
   let r;
-  if (!store.token) {
+  if (!hasAuth()) {
     // Public unauthenticated reads use raw.githubusercontent.com so loading
     // lib/ and data/ doesn't exhaust GitHub's 60 req/hr API rate limit.
     const raw = await fetch(`https://raw.githubusercontent.com/${REPO.owner}/${REPO.repo}/${encodeURIComponent(branch)}/${encoded}`).catch(() => null);
@@ -238,7 +260,7 @@ function save() {
 async function saveFiles(paths) {
   if (savingPaths.size || !paths.length) return;
   if (snapshot) { setStatus("Editing the built-in copy. Your edits stay in this browser.", "dirty"); return; }
-  if (!store.token) { openSettings(); return; }
+  if (!hasAuth()) { openSettings(); return; }
   const changes = paths.map(path => ({ path, text: drafts.get(path), original: draftBases.get(path) }));
   if (changes.some(c => c.text === undefined || !files.has(c.path))) return;
   paths.forEach(path => savingPaths.add(path));
@@ -835,7 +857,7 @@ function refreshDirty() {
   $("save-together").hidden = drafts.size < 2;
   $("save-together").disabled = !!savingPaths.size;
   if (savingPaths.has(current)) setStatus("Saving…", "busy");
-  else if (dirty) setStatus(snapshot ? "Edited · preview only, kept in this browser" : store.token ? "Unsaved changes" : "Unsaved changes · add a GitHub token to save", "dirty");
+  else if (dirty) setStatus(snapshot ? "Edited · preview only, kept in this browser" : hasAuth() ? "Unsaved changes" : "Unsaved changes · add a GitHub token to save", "dirty");
   else setStatus("Ready");
 }
 
@@ -1284,7 +1306,14 @@ saveGroupDialog.addEventListener("close", () => {
 });
 
 function openSettings() {
-  $("repo-name").textContent = `${REPO.owner}/${REPO.repo}`;
+  const fullRepo = `${REPO.owner}/${REPO.repo}`;
+  $("repo-name").textContent = fullRepo;
+  $("repo-name-server").textContent = fullRepo;
+  const managed = serverAuth && !store.token;
+  $("settings-note-server").hidden = !managed;
+  $("settings-note-token").hidden = managed;
+  $("token-field").hidden = managed;
+  $("forget-token").hidden = !store.token;
   $("token").value = store.token; $("branch").value = branch || store.branch;
   $("settings-dialog").returnValue = "";
   $("settings-dialog").showModal();
@@ -1295,7 +1324,8 @@ $("settings-dialog").addEventListener("close", async () => {
   if (v !== "ok") return;
   const branchChanged = ($("branch").value.trim() || BUILD.branch) !== branch;
   const hadToken = !!store.token;
-  store.token = $("token").value.trim(); store.branch = $("branch").value.trim() || BUILD.branch;
+  if (!$("token-field").hidden) store.token = $("token").value.trim();
+  store.branch = $("branch").value.trim() || BUILD.branch;
   if (branchChanged || (snapshot && !hadToken && store.token)) location.reload(); else refreshDirty();
 });
 
@@ -1339,7 +1369,7 @@ function openDeleteDialog() {
     setStatus("Editing the built-in copy. Open the live site with a GitHub token to delete files.", "dirty");
     return;
   }
-  if (!localOnly && !store.token) { openSettings(); return; }
+  if (!localOnly && !hasAuth()) { openSettings(); return; }
   pendingDelete = path;
   const title = noteName(path);
   $("delete-summary").textContent = localOnly
@@ -1701,7 +1731,12 @@ if (EMBED) window.addEventListener("message", e => {
     setStatus("Typst compiler failed to start: " + e.message + (backendName() === "none" ? " (this browser lacks the features it needs; try a recent Chrome, Edge or Firefox)" : ""), "error");
     return false;
   });
-  try { const r = await fetch(new URL("./build.json", import.meta.url)); if (r.ok) BUILD = { ...BUILD, ...(await r.json()) }; } catch {}
+  const [buildMeta, proxyAuth] = await Promise.all([
+    fetch(new URL("./build.json", import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null),
+    detectServerAuth(),
+  ]);
+  if (buildMeta) BUILD = { ...BUILD, ...buildMeta };
+  serverAuth = proxyAuth;
   branch = store.branch;
   readDrafts();
   const wanted = hashPath();
