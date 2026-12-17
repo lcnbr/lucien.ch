@@ -44,5 +44,8 @@
 // Self-contained browser presentation, authored in Typst.
 #document("talks/bottom-quark-asymmetry/index.html", include "talks/heavy-quark-afb/deck.typ")
 
+// Unlisted group-meeting presentation (reachable by URL only; not in nav, feeds, or search).
+#asset("talks/group-meeting-2026-12-17/index.html", read("talks/group-meeting-2026-12-17/index.html", encoding: none))
+
 // Minimal centered LULU splash page served at "/" on lulu.ch (functions/_middleware.js).
 #asset("lulu/index.html", read("data/lulu/index.html", encoding: none))
