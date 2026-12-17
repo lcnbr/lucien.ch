@@ -1257,32 +1257,63 @@ addEventListener('fullscreenchange', fit);
 if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(frame);
 fit();
 
-/* Slide 4: Real 2D GL3 heatmap triptych with exact overlays (base64 inlined PNGs) */
+/* Slide 4: Real 2D GL3 heatmap triptych + 1D vertical cut at k1x=+30 GeV across c=0 bin edge */
 {
+  const VSLICE = {"step":[[-18.39,1.519],[-17.29,1.343],[-16.2,1.187],[-15.1,1.047],[-14.0,0.922],[-12.9,0.81],[-11.8,0.711],[-10.71,0.623],[-9.61,0.545],[-8.51,0.477],[-7.41,0.418],[-6.31,0.367],[-5.22,0.323],[-4.12,0.286],[-3.02,0.254],[-1.92,0.227],[-1.37,0.215],[-0.82,0.204],[-0.27,0.195],[0.27,-2.392],[0.82,-2.259],[1.37,-2.134],[1.92,-2.018],[2.47,-1.91],[3.57,-1.714],[4.67,-1.542],[5.76,-1.391],[6.86,-1.258],[7.96,-1.14],[9.06,-1.037],[10.16,-0.946],[11.25,-0.865],[12.35,-0.793],[13.45,-0.729],[14.55,-0.673],[15.65,-0.624],[16.75,-0.58],[17.84,-0.542]],"bare":[[-18.39,-2.673],[-17.29,-2.44],[-16.2,-2.246],[-15.1,-2.081],[-14.0,-1.939],[-12.9,-1.814],[-11.8,-1.702],[-10.71,-1.601],[-9.61,-1.507],[-8.51,-1.42],[-7.41,-1.338],[-6.31,-1.261],[-5.22,-1.188],[-4.12,-1.118],[-3.02,-1.052],[-1.92,-0.989],[-1.37,-0.959],[-0.82,-0.93],[-0.27,-0.901],[0.27,-0.873],[0.82,-0.846],[1.37,-0.82],[1.92,-0.794],[2.47,-0.77],[3.57,-0.723],[4.67,-0.678],[5.76,-0.637],[6.86,-0.598],[7.96,-0.562],[9.06,-0.529],[10.16,-0.498],[11.25,-0.469],[12.35,-0.443],[13.45,-0.419],[14.55,-0.396],[15.65,-0.376],[16.75,-0.358],[17.84,-0.342]],"smooth":[[-18.39,-2.486],[-17.29,-2.245],[-16.2,-2.042],[-15.1,-1.869],[-14.0,-1.717],[-12.9,-1.582],[-11.8,-1.461],[-10.71,-1.349],[-9.61,-1.245],[-8.51,-1.148],[-7.41,-1.056],[-6.31,-0.969],[-5.22,-0.886],[-4.12,-0.807],[-3.02,-0.732],[-1.92,-0.66],[-1.37,-0.626],[-0.82,-0.592],[-0.27,-0.56],[0.27,-0.528],[0.82,-0.497],[1.37,-0.468],[1.92,-0.439],[2.47,-0.411],[3.57,-0.359],[4.67,-0.31],[5.76,-0.266],[6.86,-0.226],[7.96,-0.189],[9.06,-0.156],[10.16,-0.128],[11.25,-0.102],[12.35,-0.08],[13.45,-0.061],[14.55,-0.045],[15.65,-0.031],[16.75,-0.02],[17.84,-0.011]]};
   const kstar = 45.332, k2x = 28.319, k2z = -35.398;
   const drawEqHm = (id, imgKey) => {
-    const px = 42, py = 8, S = 242;
+    const px = 40, py = 8, S = 236;
     const xOf = kx => px + ((kx + 70) / 140) * S;
     const yOf = kz => py + ((70 - kz) / 140) * S;
     const rPx = (kstar / 140) * S;
     let s = `<defs><clipPath id="cl-${id}"><rect x="${px}" y="${py}" width="${S}" height="${S}"/></clipPath></defs>`;
     s += `<image href="${IMGS[imgKey]}" x="${px}" y="${py}" width="${S}" height="${S}" preserveAspectRatio="none"/>`;
     s += `<g clip-path="url(#cl-${id})">`;
-    s += `<line x1="${px}" x2="${px + S}" y1="${yOf(0).toFixed(1)}" y2="${yOf(0).toFixed(1)}" stroke="${id === 'hmStep' ? 'rgba(185,28,28,0.65)' : 'rgba(71,85,105,0.45)'}" stroke-width="${id === 'hmStep' ? '1.2' : '0.9'}" stroke-dasharray="3 3"/>`;
+    /* Subtle 1D cut line at k1x=+30 GeV, k1z in [-18, +18] (inside circle, isolates c=0 jump!) */
+    s += `<line x1="${xOf(30).toFixed(1)}" x2="${xOf(30).toFixed(1)}" y1="${yOf(18).toFixed(1)}" y2="${yOf(-18).toFixed(1)}" stroke="#1d1d1f" stroke-width="1.4" stroke-dasharray="2 2" stroke-opacity="0.8"/>`;
     s += `<circle cx="${xOf(0).toFixed(1)}" cy="${yOf(0).toFixed(1)}" r="${rPx.toFixed(1)}" fill="none" stroke="rgba(15,23,42,0.75)" stroke-width="1.3" stroke-dasharray="5 4"/>`;
     s += `<circle cx="${xOf(k2x).toFixed(1)}" cy="${yOf(k2z).toFixed(1)}" r="4.5" fill="#facc15" stroke="#1d1d1f" stroke-width="1.3"/>`;
     s += `</g>`;
     s += `<rect x="${px}" y="${py}" width="${S}" height="${S}" fill="none" stroke="var(--rule)" stroke-width="1.2"/>`;
+    /* Outside ticks marking c=0 equator without hiding the pixel seam inside! */
+    s += `<line x1="${px - 4}" x2="${px}" y1="${yOf(0).toFixed(1)}" y2="${yOf(0).toFixed(1)}" stroke="var(--alert)" stroke-width="1.4"/>`;
+    s += `<line x1="${px + S}" x2="${px + S + 5}" y1="${yOf(0).toFixed(1)}" y2="${yOf(0).toFixed(1)}" stroke="var(--alert)" stroke-width="1.4"/>`;
     [-50, 0, 50].forEach(v => {
       s += `<text x="${xOf(v).toFixed(1)}" y="${py + S + 16}" text-anchor="middle" style="font-family:var(--mono);font-size:11.5px">${v}</text>`;
       s += `<text x="${px - 7}" y="${(yOf(v) + 4).toFixed(1)}" text-anchor="end" style="font-family:var(--mono);font-size:11.5px">${v}</text>`;
     });
     s += `<text x="${px + S / 2}" y="${py + S + 31}" text-anchor="middle" style="font-size:12px">k₁ₓ (GeV)</text>`;
-    s += `<text x="12" y="${py + S / 2}" text-anchor="middle" transform="rotate(-90 12 ${py + S / 2})" style="font-size:12px">k₁z (GeV)</text>`;
+    s += `<text x="11" y="${py + S / 2}" text-anchor="middle" transform="rotate(-90 11 ${py + S / 2})" style="font-size:12px">k₁z (GeV)</text>`;
+
+    /* Right-margin 1D vertical slice across c=0 at k1x = +30 GeV (k1z in [-18, +18] GeV) */
+    const sx = 286, sy = 76, sw = 68, sh = 104;
+    const vMin = -2.8, vMax = 1.6;
+    const vx = val => sx + ((Math.max(vMin, Math.min(vMax, val)) - vMin) / (vMax - vMin)) * sw;
+    const vy = kz => sy + ((18.5 - kz) / 37.0) * sh;
+    s += `<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" rx="3" fill="var(--bg)" stroke="var(--rule)" stroke-width="1"/>`;
+    /* Zero value line & c=0 horizontal line */
+    s += `<line x1="${vx(0).toFixed(1)}" x2="${vx(0).toFixed(1)}" y1="${sy}" y2="${sy + sh}" stroke="var(--rule)" stroke-width="1"/>`;
+    s += `<line x1="${sx}" x2="${sx + sw}" y1="${vy(0).toFixed(1)}" y2="${vy(0).toFixed(1)}" stroke="var(--alert)" stroke-width="0.9" stroke-dasharray="2 2" stroke-opacity="0.7"/>`;
+    const pts = VSLICE[imgKey];
+    const col = imgKey === 'step' ? 'var(--alert)' : (imgKey === 'bare' ? 'var(--accent)' : 'var(--evergreen)');
+    if (imgKey === 'step') {
+      const lo = pts.filter(p => p[0] < 0), hi = pts.filter(p => p[0] > 0);
+      const pathOf = arr => arr.map((p, i) => `${i ? 'L' : 'M'}${vx(p[1]).toFixed(1)},${vy(p[0]).toFixed(1)}`).join(' ');
+      s += `<path d="${pathOf(lo)}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round"/>`;
+      s += `<path d="${pathOf(hi)}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round"/>`;
+      s += `<line x1="${vx(lo[lo.length-1][1]).toFixed(1)}" y1="${vy(0).toFixed(1)}" x2="${vx(hi[0][1]).toFixed(1)}" y2="${vy(0).toFixed(1)}" stroke="${col}" stroke-width="1.3" stroke-dasharray="2 2"/>`;
+      s += `<circle cx="${vx(lo[lo.length-1][1]).toFixed(1)}" cy="${vy(lo[lo.length-1][0]).toFixed(1)}" r="2.4" fill="var(--plate)" stroke="${col}" stroke-width="1.4"/>`;
+      s += `<circle cx="${vx(hi[0][1]).toFixed(1)}" cy="${vy(hi[0][0]).toFixed(1)}" r="2.4" fill="${col}"/>`;
+    } else {
+      const path = pts.map((p, i) => `${i ? 'L' : 'M'}${vx(p[1]).toFixed(1)},${vy(p[0]).toFixed(1)}`).join(' ');
+      s += `<path d="${path}" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round"/>`;
+    }
+    s += `<text x="${sx + sw / 2}" y="${sy - 6}" text-anchor="middle" style="font-size:10px;font-weight:700;fill:var(--fg)">k₁ₓ = +30</text>`;
+    s += `<text x="${sx + sw / 2}" y="${sy + sh + 13}" text-anchor="middle" style="font-size:10px;font-weight:700;fill:${col}">${imgKey === 'step' ? 'cliff at c=0' : 'smooth c=0'}</text>`;
+
     if (id === 'hmSmooth') {
-      s += `<circle cx="304" cy="40" r="4" fill="#facc15" stroke="#1d1d1f" stroke-width="1.1"/><text x="313" y="44" style="font-size:11px">soft</text>`;
-      s += `<line x1="298" x2="312" y1="64" y2="64" stroke="#0f172a" stroke-width="1.3" stroke-dasharray="4 3"/><text x="316" y="68" style="font-size:11px">|k₁|=k*</text>`;
-      s += `<line x1="298" x2="312" y1="88" y2="88" stroke="#b91c1c" stroke-width="1.2" stroke-dasharray="3 3"/><text x="316" y="92" style="font-size:11px">c = 0</text>`;
+      s += `<circle cx="294" cy="20" r="3.8" fill="#facc15" stroke="#1d1d1f" stroke-width="1.1"/><text x="303" y="24" style="font-size:10.5px">soft</text>`;
+      s += `<line x1="288" x2="300" y1="40" y2="40" stroke="#0f172a" stroke-width="1.3" stroke-dasharray="4 3"/><text x="304" y="44" style="font-size:10.5px">|k₁|=k*</text>`;
     }
     document.getElementById(id).innerHTML = s;
   };
