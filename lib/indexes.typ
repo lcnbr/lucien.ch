@@ -20,6 +20,7 @@
 #let is-draft(m) = m.at("draft", default: false)
 #let posts() = metas().filter(m => m.kind == "post").sorted(key: m => m.at("date", default: "")).rev()
 #let notes() = metas().filter(m => m.kind == "note").sorted(key: m => m.at("updated", default: "")).rev()
+#let albums() = metas().filter(m => m.kind == "album").sorted(key: m => m.at("date", default: "")).rev()
 
 #let draft-badge(m) = if is-draft(m) { html.span(class: "draft-badge", "draft"); [ ] }
 
@@ -37,6 +38,47 @@
   [ ]
   html.a(href: m.url, m.title)
   if m.summary != none { html.p(class: "summary", m.summary) }
+})
+
+#let album-item(m) = html.li({
+  let d = parse-date(m.at("date", default: none))
+  let loc = m.at("location", default: none)
+  let count = m.at("photo-count", default: 0)
+  let bits = ()
+  if d != none { bits.push(html.time(datetime: d, fmt-date(d))) }
+  if loc != none and loc != "" { bits.push(loc) }
+  if count > 0 { bits.push([#count #if count == 1 [photo] else [photos]]) }
+  draft-badge(m)
+  if bits.len() > 0 { html.span(class: "list-meta", bits.join([ · ])) }
+  html.a(href: m.url, m.title)
+  if m.summary != none { html.p(class: "summary", m.summary) }
+})
+
+#let album-card(m) = html.elem("li", attrs: (class: "album-card"), {
+  let d = parse-date(m.at("date", default: none))
+  let loc = m.at("location", default: none)
+  let count = m.at("photo-count", default: 0)
+  let cover = m.at("cover", default: none)
+  let bits = ()
+  if d != none { bits.push(html.time(datetime: d, fmt-date(d))) }
+  if loc != none and loc != "" { bits.push(loc) }
+  if count > 0 { bits.push([#count #if count == 1 [photo] else [photos]]) }
+  html.elem("a", attrs: (href: m.url, class: "album-card-link"), {
+    html.div(class: "album-cover", {
+      if cover != none {
+        let src = if cover.thumb != none { cover.thumb } else { cover.full }
+        let attrs = (src: src, alt: m.title-text, loading: "lazy", decoding: "async")
+        if cover.w != none { attrs.insert("width", str(cover.w)) }
+        if cover.h != none { attrs.insert("height", str(cover.h)) }
+        html.elem("img", attrs: attrs)
+      }
+    })
+    html.div(class: "album-card-body", {
+      html.h2(class: "album-card-title", { draft-badge(m); m.title })
+      if bits.len() > 0 { html.p(class: "album-card-meta", bits.join([ · ])) }
+      if m.summary != none and m.summary != "" { html.p(class: "summary", m.summary) }
+    })
+  })
 })
 
 // A labelled section with an optional "see all" link: the same head is used
@@ -81,11 +123,25 @@
   listing(notes().map(note-item), [All notes are], kind: "garden")
 })
 
+// content/photos/index.typ.
+#let photos-index(lede: none, body) = context shell(title: "Photos", heading: [Photos], kind: "index", path: "/photos/", {
+  if lede != none { html.p(class: "lede", lede) }
+  body
+  let items = albums()
+  if items.len() > 0 {
+    html.elem("ul", attrs: (class: "album-grid"), items.map(album-card).join())
+  } else if preview {
+    html.elem("p", attrs: (class: "meta", "data-preview-list": "photos"), [Photo albums are listed here on the site.])
+  } else {
+    html.p(class: "meta", [No photo albums published yet.])
+  }
+})
+
 #let all-tags() = metas().map(m => m.at("tags", default: ())).flatten().dedup().sorted()
 
 #let tag-page(tag) = context shell(title: "#" + tag, heading: [Tagged #raw("#" + tag)], kind: "index", path: "/tags/" + tag + "/", {
   let ms = metas().filter(m => tag in m.at("tags", default: ()))
-  html.ul(class: "list", ms.map(m => if m.kind == "post" { post-item(m) } else if m.kind == "note" { note-item(m) } else { html.li(html.a(href: m.url, m.title)) }).join())
+  html.ul(class: "list", ms.map(m => if m.kind == "post" { post-item(m) } else if m.kind == "note" { note-item(m) } else if m.kind == "album" { album-item(m) } else { html.li(html.a(href: m.url, m.title)) }).join())
 })
 
 #let not-found-page() = shell(title: "Not found", heading: [Page not found], kind: "page", {

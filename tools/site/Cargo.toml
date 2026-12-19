@@ -13,12 +13,15 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 encoding_rs = "0.8"
 flate2 = "1"
 html-escape = "0.2"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "tiff"] }
+kamadak-exif = "0.6"
 regex = "1"
 roxmltree = "0.20"
-serde = "1"
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 tar = { version = "0.4", default-features = false }
 tiny_http = "0.12"
 ureq = "2"
 url = "2"
+webp = "0.3"

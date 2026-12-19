@@ -2,7 +2,7 @@
 //! output path, URL, git dates), the drafts left out, and the assets.
 //! site.typ reads it to make one document per page.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 
 use crate::util;
 
-static TEMPLATE_CALL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A#show:\s*(?:post|note|page)\.with\(").unwrap());
+static TEMPLATE_CALL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\A#show:\s*(?:post|note|page|album)\.with\(").unwrap());
 static DRAFT_ARG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"draft\s*:\s*true").unwrap());
 static LABEL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<([A-Za-z_][\w:.-]*)>").unwrap());
 
@@ -42,6 +42,11 @@ pub struct Manifest {
     /// (equations, figures, sections), so links into them can be dropped too.
     pub hidden: Vec<String>,
     pub assets: Vec<(String, String)>,
+    /// Photo files under assets/photos/ (and draft-assets/photos/ in --drafts),
+    /// copied directly into dist/ by Rust instead of being read by Typst.
+    pub photo_assets: Vec<(PathBuf, String)>,
+    /// Photo metadata manifests from data/photos/<slug>.json, keyed by slug.
+    pub photos: serde_json::Map<String, Value>,
     pub build: BuildInfo,
 }
 
@@ -277,6 +282,7 @@ fn place(section: &str, rel: &Path) -> Result<(String, String)> {
         ("home", _) => ("home".into(), String::new()),
         ("posts", "index") => ("blog".into(), "blog".into()),
         ("garden", "index") => ("garden".into(), "garden".into()),
+        ("photos", "index") => ("photos".into(), "photos".into()),
         ("notes", _) if rel == Path::new("index.typ") => ("notes".into(), "notes".into()),
         ("notes", _) => {
             let vault = rel.parent().and_then(Path::to_str).unwrap_or_default();
@@ -287,6 +293,7 @@ fn place(section: &str, rel: &Path) -> Result<(String, String)> {
         }
         ("posts", _) => (stem.clone(), format!("blog/{stem}")),
         ("garden", _) => (stem.clone(), format!("garden/{stem}")),
+        ("photos", _) => (stem.clone(), format!("photos/{stem}")),
         ("pages", _) => (stem.clone(), stem),
         _ => research_place(rel),
     })
@@ -298,6 +305,7 @@ impl Manifest {
         let today = util::today();
         let mut pages = Vec::new();
         let mut hidden: Vec<String> = Vec::new();
+        let mut draft_slugs: HashSet<String> = HashSet::new();
         let mut seen: HashMap<String, PathBuf> = HashMap::new();
 
         // The home page, then each section's files.
@@ -305,7 +313,7 @@ impl Manifest {
         if content.join("index.typ").is_file() {
             sources.push(("home", content.clone(), content.join("index.typ")));
         }
-        for section in ["posts", "garden", "pages", "research", "notes"] {
+        for section in ["posts", "garden", "pages", "research", "notes", "photos"] {
             let dir = content.join(section);
             let files: Vec<PathBuf> = if matches!(section, "research" | "notes") {
                 util::files(&dir)?
@@ -337,6 +345,7 @@ impl Manifest {
             let text = fs::read_to_string(&path)?;
             let draft = is_draft(&text);
             if draft && !include_drafts {
+                draft_slugs.insert(slug.clone());
                 for l in std::iter::once(slug.as_str()).chain(labels(&text)) {
                     if !hidden.iter().any(|h| h == l) {
                         hidden.push(l.to_string());
@@ -362,25 +371,62 @@ impl Manifest {
             });
         }
 
-        let mut assets: Vec<_> = util::files(&root.join("assets"))?
-            .iter()
-            .map(|p| {
-                let r = util::rel(p, root);
-                (format!("/{r}"), r)
-            })
-            .collect();
+        let mut assets: Vec<(String, String)> = Vec::new();
+        let mut photo_assets: Vec<(PathBuf, String)> = Vec::new();
+        let mut seen_photos: HashSet<String> = HashSet::new();
+        let assets_root = root.join("assets");
+        let photos_root = assets_root.join("photos");
+        for p in util::files(&assets_root)? {
+            let r = util::rel(&p, root);
+            if p.starts_with(&photos_root) {
+                let inner = p.strip_prefix(&photos_root)?;
+                let slug = inner.components().next().and_then(|c| c.as_os_str().to_str());
+                if !include_drafts && slug.is_some_and(|s| draft_slugs.contains(s)) {
+                    continue;
+                }
+                seen_photos.insert(r.clone());
+                photo_assets.push((p, r));
+            } else {
+                assets.push((format!("/{r}"), r));
+            }
+        }
         if include_drafts {
             let private = root.join("draft-assets");
+            let private_photos = private.join("photos");
             for file in util::files(&private)? {
                 let out = format!("assets/{}", util::rel(&file, &private));
-                if root.join(&out).exists() {
-                    bail!("{} and {} both publish to /{out}", file.display(), root.join(&out).display());
+                if file.starts_with(&private_photos) {
+                    if root.join(&out).exists() || seen_photos.contains(&out) {
+                        bail!("{} and {} both publish to /{out}", file.display(), root.join(&out).display());
+                    }
+                    seen_photos.insert(out.clone());
+                    photo_assets.push((file, out));
+                } else {
+                    if root.join(&out).exists() {
+                        bail!("{} and {} both publish to /{out}", file.display(), root.join(&out).display());
+                    }
+                    assets.push((format!("/{}/{}", "draft-assets", util::rel(&file, &private)), out));
                 }
-                assets.push((format!("/{}", util::rel(&file, root)), out));
+            }
+        }
+        let mut photos = serde_json::Map::new();
+        let photo_meta_dir = root.join("data/photos");
+        if photo_meta_dir.is_dir() {
+            for p in util::files(&photo_meta_dir)? {
+                if p.extension().is_none_or(|e| e != "json") {
+                    continue;
+                }
+                let Some(slug) = p.file_stem().and_then(|s| s.to_str()) else { continue };
+                if !include_drafts && draft_slugs.contains(slug) {
+                    continue;
+                }
+                let raw = fs::read_to_string(&p)?;
+                let value: Value = serde_json::from_str(&raw)?;
+                photos.insert(slug.to_string(), value);
             }
         }
         let build = BuildInfo::collect(root, today);
-        Ok(Self { pages, hidden, assets, build })
+        Ok(Self { pages, hidden, assets, photo_assets, photos, build })
     }
 
     pub fn to_json(&self) -> Value {
@@ -397,6 +443,7 @@ impl Manifest {
             })).collect::<Vec<_>>(),
             "hidden": self.hidden,
             "assets": self.assets.iter().map(|(path, out)| json!({"path": path, "out": out})).collect::<Vec<_>>(),
+            "photos": self.photos,
             "build": {
                 "sha": self.build.sha,
                 "short": self.build.short,
@@ -453,6 +500,38 @@ mod tests {
         assert!(!is_draft("// only a comment: #show: post.with(draft: true)"));
         // Unclosed call: the rest of the file counts as its arguments.
         assert!(is_draft("#show: post.with(title: [A], draft: true"));
+        assert!(is_draft("#show: album.with(title: [Alps], draft: true)"));
+        assert!(!is_draft("#show: album.with(title: [Alps])"));
+    }
+
+    #[test]
+    fn draft_album_isolates_photos_and_manifest() {
+        let root = std::env::temp_dir().join(format!("site-photo-manifest-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(root.join("content/photos")).unwrap();
+        fs::create_dir_all(root.join("assets/photos/secret-trip")).unwrap();
+        fs::create_dir_all(root.join("assets/photos/public-trip")).unwrap();
+        fs::create_dir_all(root.join("data/photos")).unwrap();
+        fs::write(root.join("content/photos/secret-trip.typ"), "#show: album.with(title: [Secret], draft: true)\n").unwrap();
+        fs::write(root.join("content/photos/public-trip.typ"), "#show: album.with(title: [Public])\n").unwrap();
+        fs::write(root.join("assets/photos/secret-trip/01.webp"), b"secret").unwrap();
+        fs::write(root.join("assets/photos/public-trip/01.webp"), b"public").unwrap();
+        fs::write(root.join("data/photos/secret-trip.json"), r#"{"slug":"secret-trip","photos":[]}"#).unwrap();
+        fs::write(root.join("data/photos/public-trip.json"), r#"{"slug":"public-trip","photos":[]}"#).unwrap();
+
+        let pub_m = Manifest::collect(&root, false).unwrap();
+        assert!(pub_m.assets.is_empty());
+        assert_eq!(pub_m.photo_assets.len(), 1);
+        assert_eq!(pub_m.photo_assets[0].1, "assets/photos/public-trip/01.webp");
+        assert!(pub_m.photos.contains_key("public-trip"));
+        assert!(!pub_m.photos.contains_key("secret-trip"));
+
+        let draft_m = Manifest::collect(&root, true).unwrap();
+        assert_eq!(draft_m.photo_assets.len(), 2);
+        assert!(draft_m.photos.contains_key("public-trip"));
+        assert!(draft_m.photos.contains_key("secret-trip"));
+
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -476,6 +555,8 @@ mod tests {
         assert_eq!(at("posts", "math.typ"), ("math".into(), "blog/math".into()));
         assert_eq!(at("garden", "index.typ"), ("garden".into(), "garden".into()));
         assert_eq!(at("garden", "berry-phase.typ"), ("berry-phase".into(), "garden/berry-phase".into()));
+        assert_eq!(at("photos", "index.typ"), ("photos".into(), "photos".into()));
+        assert_eq!(at("photos", "alps-2026.typ"), ("alps-2026".into(), "photos/alps-2026".into()));
         assert_eq!(at("notes", "index.typ"), ("notes".into(), "notes".into()));
         assert_eq!(
             at("notes", "physvault/index.typ"),

@@ -1,6 +1,6 @@
 # lucien.ch
 
-Blog, digital garden and (soon) photo albums, written in [Typst](https://typst.app)
+Blog, digital garden and photo albums, written in [Typst](https://typst.app)
 and built into a static site with Typst's HTML bundle export.
 
 ## Build
@@ -37,6 +37,7 @@ then applies a small MathML fix-up (see below).
 | Archived note | `content/notes/<vault>/slug.typ` | `/notes/<vault>/slug/` |
 | Page | `content/pages/slug.typ` | `/slug/` |
 | Thesis chapter | `content/research/<thesis>/slug.typ` (landing: `index.typ`; see `lib/thesis.typ`) | `/research/<thesis>/slug/` |
+| Photo album | `content/photos/slug.typ` (landing: `index.typ`; see `lib/album.typ`) | `/photos/slug/` |
 
 ```typst
 #import "/lib/post.typ": post        // or note.typ / page.typ
@@ -73,6 +74,34 @@ Inline $a^2 + b^2 = c^2$, display math, and a link to #n(<berry-phase>)[a note].
   (no display math or paragraphs inside).
 - **Data for plots:** put CSV/JSON in `data/` and read it with `csv("/data/...")`.
 
+## Photos and albums
+
+Albums live under `content/photos/<slug>.typ`, optimized web images under
+`assets/photos/<slug>/`, and lightweight metadata (dimensions, optional EXIF,
+thumbs) in `data/photos/<slug>.json`. Raw originals stay outside the repo.
+
+```sh
+cargo site album new alps-2026 ~/Exports/alps/ --title "Valais in Autumn" --location "Val d'Anniviers"
+cargo site photos add my-post ~/Exports/shot1.jpg ~/Exports/shot2.jpg
+cargo site photos sync alps-2026
+```
+
+- Images are rotated upright from EXIF, resized to `2000px` WebP (plus `700px`
+  `.thumb.webp`), and re-encoded without GPS or private EXIF. Safe camera/lens/
+  exposure metadata and XMP/IPTC/EXIF descriptions are preserved.
+- In any album, post, or note use `#import "/lib/photos.typ": photo, shot, pair, gallery`
+  (or `lib/album.typ`, which also re-exports `collage`, `automosaic`, `spread`,
+  `filmstrip`, `stagger`, `contact-sheet`, and `compare`). `#gallery()`,
+  `#automosaic()`, `#filmstrip()`, `#stagger()`, and `#contact-sheet()` with no
+  arguments render every photo from `data/photos/<slug>.json`.
+- Draft albums (`draft: true`) keep their images and `data/photos/<slug>.json`
+  out of the public build and public `/edit/snapshot.json`.
+- In `/edit/`, switch any album, post, or note to **Photos** mode to drag-reorder
+  cards, `Tab` through captions, pick layout chips (`Normal`, `Wide`, `Pair`,
+  `Grid`, `Cover`), or drop/paste images directly from your computer or phone.
+  Clicking **Save** uploads the page, JSON manifest, and WebP files in one
+  commit.
+
 ## Talks and publications
 
 `/about/` lists publications (fetched at build time from INSPIRE-HEP into
@@ -96,8 +125,8 @@ as `--input`s to put them in a PDF you build yourself (see the top of
   home, blog, garden and tag pages, `feed.xml` and `garden/graph.json`.
 - `lib/` — templates (`base`, `post`, `note`, `page`, `indexes`) and helpers.
   Every page goes through `shell` in `lib/base.typ`: one header, one page head
-  (trail of links, heading, meta line) and one footer. The header has three
-  sections (Blog, Garden, About); the theses, CV and Blogroll live under
+  (trail of links, heading, meta line) and one footer. The header has four
+  sections (Blog, Garden, Photos, About); the theses, CV and Blogroll live under
   About, which lists them.
   Both lists are in `lib/config.typ` (`nav`, `more`), so a new page is added
   there, not in the header code.

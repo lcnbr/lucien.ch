@@ -154,6 +154,7 @@
       html.link(rel: "alternate", type: "application/rss+xml", title: site.title, href: "/feed.xml")
       if kind in ("note", "index") { html.script(src: "/assets/graph.js" + v, defer: true, "") }
       html.script(src: "/assets/hover.js" + v, defer: true, "")
+      html.script(src: "/assets/lightbox.js" + v, defer: true, "")
       html.script(src: "/assets/search.js" + v, defer: true, "")
       html.script(src: "/assets/theme.js" + v, defer: true, "")
       if build-info != none and build-info.sha != "" { html.script(src: "/assets/ci.js" + v, defer: true, "") }

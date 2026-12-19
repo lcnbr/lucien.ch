@@ -17,6 +17,9 @@ import { backlinksTo, noteTarget } from "./note-backlinks.js";
 import { installQuickSwitcher } from "./quick-switcher.js";
 import { fixMathML } from "./mathml-fix.js";
 import { commitTogether } from "./save-together.js";
+import { bytesToBase64, deleteStagedMedia, loadStagedBranch, processPhotoFile, saveStagedMedia } from "./photo-ingest.js";
+import { ensurePhotosImport, insertPhotosSnippet, parsePhotoDocument, scanPhotoRefs } from "./photo-model.js?v=6";
+import { createPhotoPanel } from "./photo-panel.js?v=6";
 
 const REPO = { owner: "lcnbr", repo: "lucien.ch" };
 const SOURCE_DIRS = ["content/", "lib/", "data/"];
@@ -104,10 +107,17 @@ const ui = {
 const files = new Map();
 const openFiles = new Set();
 const changedSources = new Set();
+// Unsaved binary photo blobs (and removals) keyed by repo path "assets/photos/<slug>/<file>".
+const stagedMedia = new Map();
+// Live blob: URLs kept after Save so previews don't 404 while CI rebuilds.
+const sessionBlobUrls = new Map();
+let editorMode = "source";
+let photoPanel = null;
 let openSeq = 0;
 const savingPaths = new Set();
 let compiled = false; // has the preview shown a compile yet?
 let ready = false;    // compiler started and every loaded source handed to it
+let compilerError = null;
 let current = null, compiler = null, view = null, compileTimer = 0, compileSeq = 0;
 
 function setStatus(text, kind = "") { ui.status.textContent = text; ui.status.className = "status " + kind; }
@@ -177,10 +187,16 @@ async function loadTree() {
 // A built preview can contain a local page and imports that aren't on its
 // GitHub branch yet. Open these together from the same build snapshot.
 let snapshot = null;
-async function loadSnapshot(wanted = null) {
+let cachedSnapshot = null;
+async function fetchSnapshot() {
+  if (cachedSnapshot) return cachedSnapshot;
   const r = await fetch(new URL("./snapshot.json", import.meta.url));
   if (!r.ok) throw new Error("no snapshot");
-  const built = await r.json();
+  cachedSnapshot = await r.json();
+  return cachedSnapshot;
+}
+async function loadSnapshot(wanted = null) {
+  const built = await fetchSnapshot();
   if (wanted && !Object.hasOwn(built.files, wanted)) return false;
   snapshot = built;
   files.clear();
@@ -253,35 +269,151 @@ async function deleteOne(path, base) {
   return (await r.json()).commit.sha;
 }
 
+function photoManifestPath(slug) {
+  return `data/photos/${slug}.json`;
+}
+function getPhotoManifest(slug) {
+  if (!slug) return { slug: "", photos: [] };
+  const p = photoManifestPath(slug);
+  const raw = drafts.get(p) ?? files.get(p)?.text;
+  if (!raw) return { slug, photos: [] };
+  try {
+    const parsed = JSON.parse(raw);
+    return { slug: parsed.slug || slug, photos: Array.isArray(parsed.photos) ? parsed.photos : [] };
+  } catch {
+    return { slug, photos: [] };
+  }
+}
+function setPhotoManifest(slug, manifest) {
+  const p = photoManifestPath(slug);
+  if (!files.has(p)) files.set(p, { sha: null, text: "", saved: "", loaded: true });
+  const text = JSON.stringify({ slug, photos: manifest.photos }, null, 2) + "\n";
+  rememberDraft(p, text);
+  changedSources.add(p);
+}
+function buildPhotoCatalogJson() {
+  const out = {};
+  const seen = new Set();
+  for (const p of files.keys()) {
+    if (p.startsWith("data/photos/") && p.endsWith(".json")) seen.add(p);
+  }
+  for (const p of drafts.keys()) {
+    if (p.startsWith("data/photos/") && p.endsWith(".json")) seen.add(p);
+  }
+  for (const p of seen) {
+    const slug = p.slice("data/photos/".length, -".json".length);
+    const raw = drafts.get(p) ?? files.get(p)?.text;
+    if (!raw) continue;
+    try { out[slug] = JSON.parse(raw); } catch {}
+  }
+  return JSON.stringify(out);
+}
+function pubUrlForPhoto(slug, file) {
+  if (!file) return "";
+  if (file.startsWith("/") || /^https?:\/\//.test(file)) return file;
+  return `/assets/photos/${slug}/${file}`;
+}
+function previewUrlForPhoto(slug, file, preferThumb = true) {
+  if (!file) return "";
+  if (file.startsWith("/") || /^https?:\/\//.test(file)) return file;
+  const manifest = getPhotoManifest(slug);
+  const meta = manifest.photos.find(p => p.file === file);
+  const chosen = preferThumb && meta?.thumb ? meta.thumb : file;
+  const pubUrl = pubUrlForPhoto(slug, chosen);
+  const staged = stagedMedia.get(pubUrl.slice(1));
+  if (staged?.blobUrl) return staged.blobUrl;
+  if (sessionBlobUrls.has(pubUrl)) return sessionBlobUrls.get(pubUrl);
+  return siteHref(pubUrl);
+}
+function stagedPathsForPage(pagePath) {
+  const slug = slugOf(pagePath);
+  if (!slug) return [];
+  const out = [];
+  const mp = photoManifestPath(slug);
+  if (drafts.has(mp) && files.has(mp)) out.push(mp);
+  const prefix = `assets/photos/${slug}/`;
+  for (const path of stagedMedia.keys()) {
+    if (path.startsWith(prefix)) out.push(path);
+  }
+  return out;
+}
+function hasPendingChangesFor(pagePath) {
+  return !!pagePath && (drafts.has(pagePath) || stagedPathsForPage(pagePath).length > 0);
+}
+
 function save() {
-  if (current && drafts.has(current)) return saveFiles([current]);
+  if (!current) return;
+  const extra = isPage(current) ? stagedPathsForPage(current) : [];
+  const paths = [];
+  if (drafts.has(current)) paths.push(current);
+  for (const p of extra) if (!paths.includes(p)) paths.push(p);
+  if (paths.length) return saveFiles(paths);
 }
 
 async function saveFiles(paths) {
   if (savingPaths.size || !paths.length) return;
   if (snapshot) { setStatus("Editing the built-in copy. Your edits stay in this browser.", "dirty"); return; }
   if (!hasAuth()) { openSettings(); return; }
-  const changes = paths.map(path => ({ path, text: drafts.get(path), original: draftBases.get(path) }));
-  if (changes.some(c => c.text === undefined || !files.has(c.path))) return;
+  const changes = [];
+  for (const path of paths) {
+    if (stagedMedia.has(path)) {
+      const m = stagedMedia.get(path);
+      const base = files.get(path)?.sha ?? null;
+      if (m.remove) {
+        changes.push({ path, remove: true, base });
+      } else {
+        const base64 = m.base64 ?? bytesToBase64(new Uint8Array(await m.blob.arrayBuffer()));
+        changes.push({ path, base64, base });
+      }
+    } else if (drafts.has(path) && files.has(path)) {
+      changes.push({ path, text: drafts.get(path), original: draftBases.get(path) });
+    }
+  }
+  if (!changes.length) return;
   paths.forEach(path => savingPaths.add(path));
   refreshDirty();
   let message, kind = "";
   try {
     for (const change of changes) {
+      if (change.base64 !== undefined || change.remove) continue;
       const f = await loadFile(change.path);
       if (change.original && "text" in change.original && change.original.text !== f.saved) {
         throw new Error(change.path + " changed since the built-in copy.");
       }
       change.base = change.original && "sha" in change.original ? change.original.sha : f.sha ?? null;
     }
-    const { commit, blobs } = changes.length === 1 ? await saveOne(changes[0]) : await commitTogether(gitRequest, branch, changes);
-    for (const { path, text } of changes) {
+    const isMediaCommit = changes.some(c => c.base64 !== undefined || c.remove);
+    const { commit, blobs, deleted } = (!isMediaCommit && changes.length === 1)
+      ? await saveOne(changes[0])
+      : await commitTogether(gitRequest, branch, changes, {
+          onProgress(done, total, p) {
+            if (isMediaCommit) setStatus(`Uploading ${done}/${total}: ${p.split("/").pop()}…`, "busy");
+          },
+        });
+    for (const change of changes) {
+      const { path } = change;
+      if (change.remove) {
+        if (deleted?.has(path) || files.has(path)) files.delete(path);
+        const pub = stagedMedia.get(path)?.pubUrl || `/${path}`;
+        sessionBlobUrls.delete(pub);
+        stagedMedia.delete(path);
+        await deleteStagedMedia(branch, path);
+        continue;
+      }
+      if (change.base64 !== undefined) {
+        const m = stagedMedia.get(path);
+        if (m?.blobUrl) sessionBlobUrls.set(m.pubUrl, m.blobUrl);
+        files.set(path, { sha: blobs.get(path), loaded: false });
+        stagedMedia.delete(path);
+        await deleteStagedMedia(branch, path);
+        continue;
+      }
       const f = files.get(path);
       const latest = drafts.get(path) ?? f.saved;
-      f.sha = blobs.get(path); f.saved = f.text = text;
-      rememberDraft(path, latest === text ? undefined : latest, { sha: f.sha });
+      f.sha = blobs.get(path); f.saved = f.text = change.text;
+      rememberDraft(path, latest === change.text ? undefined : latest, { sha: f.sha });
     }
-    const what = paths.length === 1 ? paths[0].split("/").pop() : paths.length + " files";
+    const what = changes.length === 1 ? changes[0].path.split("/").pop() : `${changes.length} files`;
     message = "Saved " + what + " · commit " + commit.slice(0, 7);
     if (EMBED) toHost({ type: "committed", sha: commit });
   } catch (e) {
@@ -290,7 +422,7 @@ async function saveFiles(paths) {
   }
   savingPaths.clear();
   renderOpenFiles(); refreshDirty();
-  if (kind || paths.length > 1 || paths.includes(current) && !drafts.has(current)) setStatus(message, kind);
+  if (kind || paths.length > 1 || (paths.includes(current) && !hasPendingChangesFor(current))) setStatus(message, kind);
 }
 
 // ---- compiler ----------------------------------------------------------------
@@ -363,7 +495,7 @@ async function startCompiler() {
 const otherPages = new Map(); // source from the built copy until a file is loaded
 async function loadLabelIndex() {
   try {
-    const j = snapshot || await (await fetch(new URL("./snapshot.json", import.meta.url))).json();
+    const j = snapshot || await fetchSnapshot();
     for (const [p, v] of Object.entries(j.files)) if (isPage(p) && files.has(p) && typeof v === "string") otherPages.set(p, v);
   } catch {}
 }
@@ -403,6 +535,7 @@ function externalTargets(path) {
 const NAV_SECTIONS = [
   { href: "/blog/", also: ["/tags/"] },
   { href: "/garden/", also: ["/notes/"] },
+  { href: "/photos/", also: [] },
   { href: "/about/", also: ["/cv/", "/blogroll/", "/research/"] },
 ];
 function syncNavCurrent(doc, url) {
@@ -475,6 +608,7 @@ function listingKind(el, path, index) {
   if (path === "content/index.typ") return index === 0 ? "home-posts" : "home-notes";
   if (path === "content/posts/index.typ") return "blog";
   if (path === "content/garden/index.typ") return "garden";
+  if (path === "content/photos/index.typ") return "photos";
   if (path === "content/notes/index.typ") return "notes";
   if (path === "content/pages/blogroll.typ") return "blogroll";
   return null;
@@ -497,6 +631,17 @@ async function hydrateListing(doc, path) {
       const ul = src ? doc.importNode(src, true) : buildFallbackList(doc, filterFn, kind.startsWith("home-") ? 5 : Infinity);
       if (src) prependLocalDrafts(doc, ul, filterFn);
       if (ul.children.length) { el.replaceWith(ul); changed = true; }
+    } else if (kind === "photos") {
+      const grid = pub?.querySelector("main ul.album-grid");
+      if (grid) {
+        const ul = doc.importNode(grid, true);
+        prependLocalDrafts(doc, ul, isPhotoAlbum);
+        el.replaceWith(ul);
+        changed = true;
+      } else {
+        const ul = buildFallbackList(doc, isPhotoAlbum);
+        if (ul.children.length) { el.replaceWith(ul); changed = true; }
+      }
     } else if (kind === "notes") {
       const items = pub ? [...pub.querySelectorAll("main article > .section-head, main article > details.archive-folder")] : [];
       if (items.length) {
@@ -543,7 +688,46 @@ async function preparePreview(html, path, text) {
   }
   syncNavCurrent(doc, urlFor(path));
   await hydrateListing(doc, path);
+  rewriteStagedPhotoUrls(doc);
   return "<!DOCTYPE html>\n" + doc.documentElement.outerHTML;
+}
+function rewriteStagedPhotoUrls(doc) {
+  const lookup = url => {
+    const repoPath = url.replace(/^\//, "");
+    const staged = stagedMedia.get(repoPath);
+    if (staged?.blobUrl) return staged.blobUrl;
+    if (sessionBlobUrls.has(url)) return sessionBlobUrls.get(url);
+    return null;
+  };
+  for (const img of doc.querySelectorAll("img[src]")) {
+    const src = img.getAttribute("src");
+    if (src?.startsWith("/assets/photos/")) {
+      const mapped = lookup(src);
+      if (mapped) img.setAttribute("src", mapped);
+    }
+    const srcset = img.getAttribute("srcset");
+    if (srcset) {
+      const next = srcset.split(",").map(part => {
+        const t = part.trim();
+        const sp = t.indexOf(" ");
+        const u = sp === -1 ? t : t.slice(0, sp);
+        const desc = sp === -1 ? "" : t.slice(sp);
+        if (u.startsWith("/assets/photos/")) {
+          const mapped = lookup(u);
+          if (mapped) return mapped + desc;
+        }
+        return t;
+      }).join(", ");
+      img.setAttribute("srcset", next);
+    }
+  }
+  for (const a of doc.querySelectorAll("a[href]")) {
+    const href = a.getAttribute("href");
+    if (href?.startsWith("/assets/photos/")) {
+      const mapped = lookup(href);
+      if (mapped) a.setAttribute("href", mapped);
+    }
+  }
 }
 function withLabelStubs(path, text) {
   const own = labelsDefined(text);
@@ -595,7 +779,8 @@ async function compile(seq) {
     }
     await compiler.addSource(main, withLabelStubs(main, mainText));
     if (seq !== compileSeq) return;
-    result = await compiler.compile({ format: "html", main, inputs: { preview: "true" } });
+    const inputs = { preview: "true", slug: slugOf(main) || "", photos: buildPhotoCatalogJson() };
+    result = await compiler.compile({ format: "html", main, inputs });
   } catch (e) {
     if (seq !== compileSeq) return;
     if (!compiled) step("");
@@ -615,7 +800,14 @@ async function compile(seq) {
 let previewPath = null, previewUrl = null, previewJump = null, previewFromHistory = false, browsingUrl = null;
 function wirePreviewNavigation(doc, win) {
   doc.addEventListener("click", e => {
-    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey) return;
+    const photoEl = e.target.closest("[data-photo-file]");
+    if (photoEl && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      focusPhoto(photoEl.dataset.photoFile);
+      return;
+    }
+    if (e.shiftKey || e.altKey) return;
     const link = e.target.closest("a[href]");
     if (!link || link.hasAttribute("download")) return;
     if (link.dataset.editPath) {
@@ -666,6 +858,8 @@ function showPreview(html, path, { url = path ? urlFor(path) : null, anchor: exp
   ui.preview.srcdoc = html
     .replace(/<html\b/i, '<html data-edit-preview=""')
     .replace("<head>", '<head><base target="_blank">')
+    .replace(/(\/assets\/style\.css)(\?[^"]*)?"/, `$1?v=6"`)
+    .replace(/(\/assets\/lightbox\.js)(\?[^"]*)?"/, `$1?v=6"`)
     .replace(/(\s(?:href|src))="\/(?!\/)/g, `$1="${root}`);
 }
 
@@ -852,13 +1046,15 @@ const typstColours = syntaxHighlighting(HighlightStyle.define([
 ]));
 
 function refreshDirty() {
-  const dirty = drafts.has(current);
+  const dirty = hasPendingChangesFor(current);
   ui.save.disabled = !dirty || !!savingPaths.size;
   $("delete").hidden = !isDeletable(current);
   $("delete").disabled = !isDeletable(current) || !!savingPaths.size;
-  $("save-together").hidden = drafts.size < 2;
+  const totalDirty = drafts.size + stagedMedia.size;
+  $("save-together").hidden = totalDirty < 2;
   $("save-together").disabled = !!savingPaths.size;
   if (savingPaths.has(current)) setStatus("Saving…", "busy");
+  else if (compilerError) setStatus(compilerError, "error");
   else if (dirty) setStatus(snapshot ? "Edited · preview only, kept in this browser" : hasAuth() ? "Unsaved changes" : "Unsaved changes · add a GitHub token to save", "dirty");
   else setStatus("Ready");
 }
@@ -915,10 +1111,12 @@ function place(path) {
   if (path === "content/index.typ") return { slug: "home", url: "/" };
   if (path === "content/posts/index.typ") return { slug: "blog", url: "/blog/" };
   if (path === "content/garden/index.typ") return { slug: "garden", url: "/garden/" };
+  if (path === "content/photos/index.typ") return { slug: "photos", url: "/photos/" };
   if (path === "content/notes/index.typ") return { slug: "notes", url: "/notes/" };
   if ((m = path.match(/^content\/notes\/([^/]+)\/([^/]+)\.typ$/))) return { slug: `notes-${m[1]}-${m[2]}`, url: `/notes/${m[1]}/${m[2]}/` };
   if ((m = path.match(/^content\/posts\/([^/]+)\.typ$/))) return { slug: m[1], url: `/blog/${m[1]}/` };
   if ((m = path.match(/^content\/garden\/([^/]+)\.typ$/))) return { slug: m[1], url: `/garden/${m[1]}/` };
+  if ((m = path.match(/^content\/photos\/([^/]+)\.typ$/))) return { slug: m[1], url: `/photos/${m[1]}/` };
   if ((m = path.match(/^content\/pages\/([^/]+)\.typ$/))) return { slug: m[1], url: `/${m[1]}/` };
   if (path === "content/research/index.typ") return { slug: "research", url: "/research/" };
   if ((m = path.match(/^content\/research\/([^/]+)\.typ$/))) return { slug: m[1], url: `/research/${m[1]}/` };
@@ -933,10 +1131,12 @@ function urlFor(path) {
 const isPage = p => p.startsWith("content/") && p.endsWith(".typ");
 const isBlogPost = path => /^content\/posts\/(?!index\.typ$)[^/]+\.typ$/.test(path);
 const isGardenNote = path => /^content\/garden\/(?!index\.typ$)[^/]+\.typ$/.test(path);
+const isPhotoAlbum = path => /^content\/photos\/(?!index\.typ$)[^/]+\.typ$/.test(path);
 const isArchivedNote = path => /^content\/notes\/[^/]+\/[^/]+\.typ$/.test(path);
 const isStandalonePage = path => /^content\/pages\/[^/]+\.typ$/.test(path);
 const isNote = path => isGardenNote(path) || isArchivedNote(path);
-const isDeletable = path => !!path && (isBlogPost(path) || isGardenNote(path) || isArchivedNote(path) || isStandalonePage(path));
+const canHavePhotos = path => !!path && (isPhotoAlbum(path) || isBlogPost(path) || isNote(path));
+const isDeletable = path => !!path && (isBlogPost(path) || isGardenNote(path) || isPhotoAlbum(path) || isArchivedNote(path) || isStandalonePage(path));
 
 function noteName(path) {
   const compiledTitle = files.get(path)?.compiledTitle;
@@ -973,6 +1173,34 @@ const sourceLinks = ViewPlugin.fromClass(class {
   update(update) {
     if (update.docChanged || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state))
       this.decorations = sourceLinkMarks(update.view);
+  }
+}, { decorations: plugin => plugin.decorations });
+
+// Inline thumbnail chips beside #shot/#photo/#pair/#gallery filenames in Source mode.
+function photoRefMarks(view) {
+  const slug = slugOf(current);
+  if (!slug) return Decoration.none;
+  const text = view.state.doc.toString();
+  const refs = scanPhotoRefs(text, view.viewport.from, view.viewport.to);
+  const marks = [];
+  for (const r of refs) {
+    const url = previewUrlForPhoto(slug, r.file, true);
+    if (!url) continue;
+    marks.push(Decoration.mark({
+      class: "cm-photo-ref",
+      attributes: {
+        style: `--photo-thumb: url("${url.replace(/"/g, "%22")}")`,
+        "data-photo-file": r.file,
+      },
+    }).range(r.from, r.to));
+  }
+  return Decoration.set(marks, true);
+}
+const photoRefsPlugin = ViewPlugin.fromClass(class {
+  constructor(view) { this.decorations = photoRefMarks(view); }
+  update(update) {
+    if (update.docChanged || update.viewportChanged)
+      this.decorations = photoRefMarks(update.view);
   }
 }, { decorations: plugin => plugin.decorations });
 
@@ -1061,6 +1289,8 @@ async function open(path, { fromHistory = false } = {}) {
   view.scrollDOM.scrollTop = f.scrollTop || 0;
   renderBacklinks();
   ui.diagnostics.replaceChildren();
+  if (!canHavePhotos(path) && editorMode === "photos") editorMode = "source";
+  renderPhotoTools();
   renderOpenFiles();
   if (pageMain) ui.view.href = siteHref(urlFor(pageMain));
   if (!EMBED && !compiled && pageMain && files.get(pageMain).sha !== null) {
@@ -1132,7 +1362,7 @@ function openUrl(raw, { anchor = "", fromHistory = false } = {}) {
 function extensions() {
   return [
     Prec.highest(keymap.of([{ key: "Tab", run: acceptCompletion }])),
-    basicSetup, typst(), isPage(current) ? [sourceLinks, proseSpellcheck] : [], isNote(current) ? noteCompletion : [], editorTheme, typstColours, lintGutter(), lspSlot.of(lspExtensions()),
+    basicSetup, typst(), isPage(current) ? [sourceLinks, proseSpellcheck] : [], canHavePhotos(current) ? photoRefsPlugin : [], isNote(current) ? noteCompletion : [], editorTheme, typstColours, lintGutter(), lspSlot.of(lspExtensions()),
     // Ctrl/⌘-click jumps to a definition (with tinymist running).
     EditorView.domEventHandlers({
       mousedown(e, v) {
@@ -1172,6 +1402,7 @@ function extensions() {
       if (!isPage(current)) changedSources.add(current);
       rememberDraft(current, text === files.get(current).saved ? undefined : text);
       if (drafts.has(current) !== wasDirty) { renderOpenFiles(); }
+      renderPhotoCount();
       refreshDirty(); scheduleCompile();
     }),
   ];
@@ -1210,6 +1441,7 @@ function fileEntries() {
     let group = path.startsWith("lib/") ? "Library" : "Data";
     if (isArchivedNote(path)) group = "Archived notes";
     else if (isBlogPost(path)) group = "Blog posts";
+    else if (isPhotoAlbum(path)) group = "Photo albums";
     else if (isPage(path)) group = isGardenNote(path) ? "Garden notes" : "Other pages";
     else if (folder && path.startsWith(folder) && path.endsWith(".typ")) group = "Figures for this page";
     return { path, group, title: isPage(path) ? noteName(path) : path.split("/").pop(),
@@ -1240,9 +1472,9 @@ function renderOpenFiles() {
     item.className = "open-file" + (active ? " active" : "");
     const pick = document.createElement("button");
     pick.type = "button"; pick.title = path;
-    const name = isNote(path) ? noteName(path) : path.split("/").pop();
-    pick.textContent = (drafts.has(path) ? "● " : "") + name;
-    pick.setAttribute("aria-label", name + (drafts.has(path) ? ", unsaved" : ""));
+    const name = (isNote(path) || isPhotoAlbum(path)) ? noteName(path) : path.split("/").pop();
+    pick.textContent = (hasPendingChangesFor(path) ? "● " : "") + name;
+    pick.setAttribute("aria-label", name + (hasPendingChangesFor(path) ? ", unsaved" : ""));
     if (active) pick.setAttribute("aria-current", "true");
     pick.onclick = async () => { await open(path); if (current === path) view.focus(); };
     const close = document.createElement("button");
@@ -1285,13 +1517,18 @@ function originalNote(path) {
 $("save-together").addEventListener("click", () => {
   const rows = [];
   const root = originalNote(current);
-  for (const path of drafts.keys()) {
-    if (!files.has(path)) continue;
+  const allPaths = new Set([...drafts.keys(), ...stagedMedia.keys()]);
+  for (const path of allPaths) {
+    if (!files.has(path) && !stagedMedia.has(path)) continue;
     const label = document.createElement("label");
     const checkbox = document.createElement("input");
-    checkbox.type = "checkbox"; checkbox.value = path; checkbox.checked = originalNote(path) === root;
+    checkbox.type = "checkbox"; checkbox.value = path;
+    checkbox.checked = stagedMedia.has(path) ? true : originalNote(path) === root;
     label.title = path;
-    label.append(checkbox, isGardenNote(path) ? noteName(path) : path);
+    const display = stagedMedia.has(path)
+      ? (stagedMedia.get(path).remove ? `Delete ${path}` : path)
+      : (isGardenNote(path) || isPhotoAlbum(path) ? noteName(path) : path);
+    label.append(checkbox, display);
     rows.push(label);
   }
   $("save-choices").replaceChildren(...rows);
@@ -1337,12 +1574,14 @@ const TEMPLATES = {
     return [...prelude].join("\n") + `\n\n#show: note.with(\n  title: [${t}],\n  summary: "",\n  status: "seedling",\n  tags: (),\n${draft ? "  draft: true,\n" : ""})\n\n`;
   },
   post: (t, date) => `#import "/lib/post.typ": post\n#import "/lib/links.typ": n\n#import "/lib/figures.typ": diagram-frame\n\n#show: post.with(\n  title: [${t}],\n  date: "${date}",\n  summary: "",\n  tags: (),\n)\n\n`,
+  album: (t, date) => `#import "/lib/album.typ": album, shot, pair, gallery\n\n#show: album.with(\n  title: [${t}],\n  date: "${date}",\n  draft: true,\n)\n\n`,
   page: (t) => `#import "/lib/page.typ": page\n\n#show: page.with(title: [${t}])\n\n`,
 };
 function slugify(title) {
   return title.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 $("new").addEventListener("click", () => { $("new-title").value = ""; $("new-slug").value = ""; $("new-dialog").returnValue = ""; $("new-dialog").showModal(); });
+$("new-cancel").addEventListener("click", () => $("new-dialog").close("cancel"));
 $("new-title").addEventListener("input", () => {
   $("new-slug").value = slugify($("new-title").value);
 });
@@ -1351,13 +1590,20 @@ $("new-dialog").addEventListener("close", async () => {
   const kind = $("new-kind").value, slug = $("new-slug").value, title = $("new-title").value.replace(/[\[\]]/g, "");
   if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) { setStatus("Slug must be lowercase letters, digits and dashes", "error"); return; }
   const today = new Date().toISOString().slice(0, 10);
-  const path = kind === "post" ? `content/posts/${slug}.typ` : kind === "note" ? `content/garden/${slug}.typ` : `content/pages/${slug}.typ`;
+  const path = kind === "post" ? `content/posts/${slug}.typ`
+    : kind === "note" ? `content/garden/${slug}.typ`
+    : kind === "album" ? `content/photos/${slug}.typ`
+    : `content/pages/${slug}.typ`;
   if (files.has(path)) { open(path); return; }
   files.set(path, { sha: null, text: "", saved: "", loaded: true });
-  rememberDraft(path, kind === "post" ? TEMPLATES.post(title, today) : TEMPLATES[kind](title));
+  rememberDraft(path, (kind === "post" || kind === "album") ? TEMPLATES[kind](title, today) : TEMPLATES[kind](title));
   await open(path);
   if (current !== path) return;
-  view.dispatch({ selection: { anchor: view.state.doc.length } }); view.focus();
+  if (kind === "album") {
+    setEditorMode("photos");
+  } else {
+    view.dispatch({ selection: { anchor: view.state.doc.length } }); view.focus();
+  }
 });
 
 const deleteDialog = $("delete-dialog");
@@ -1410,6 +1656,7 @@ async function removeDeletedFile(path) {
   try { lsp?.workspace?.closeFile(LSP_ROOT + path); } catch {}
   const fallbackIndex = isBlogPost(path) ? "content/posts/index.typ"
     : isGardenNote(path) ? "content/garden/index.typ"
+    : isPhotoAlbum(path) ? "content/photos/index.typ"
     : isArchivedNote(path) ? "content/notes/index.typ"
     : "content/index.typ";
   const next = [...openFiles].pop()
@@ -1717,20 +1964,276 @@ if (!EMBED) window.addEventListener("popstate", e => {
   const p = e.state?.path || hashPath();
   if (p && (p !== current || browsingUrl !== null)) open(p, { fromHistory: true });
 });
-window.addEventListener("beforeunload", e => { if (drafts.size) e.preventDefault(); });
+window.addEventListener("beforeunload", e => { if (drafts.size || stagedMedia.size) e.preventDefault(); });
 if (EMBED) window.addEventListener("message", e => {
   if (e.source !== window.parent || e.origin !== location.origin) return;
   const d = e.data || {};
   if (d.type === "open-source" && d.path) openReference(d.path, d.anchor || "", { fromHistory: !!d.fromHistory });
   else if (d.type === "open-url" && d.url) openUrl(d.url, { anchor: d.anchor || "", fromHistory: !!d.fromHistory });
+  else if (d.type === "focus-photo" && d.file) focusPhoto(d.file);
 });
+
+// ---- Photos storyboard, upload, drop, paste & hover preview ------------------
+function setEditorMode(mode) {
+  if (mode === "photos" && !canHavePhotos(current)) mode = "source";
+  editorMode = mode;
+  renderPhotoTools();
+  if (mode === "photos") photoPanel?.render();
+  else view?.focus();
+}
+function renderPhotoCount() {
+  const countEl = $("photo-count");
+  if (!countEl) return;
+  if (!canHavePhotos(current) || !view) { countEl.textContent = ""; return; }
+  const n = photoPanel ? photoPanel.getCount() : parsePhotoDocument(view.state.doc.toString(), isPhotoAlbum(current)).items.length;
+  countEl.textContent = n ? String(n) : "";
+}
+function renderPhotoTools() {
+  const show = canHavePhotos(current);
+  $("photo-tools").hidden = !show;
+  const inPhotos = show && editorMode === "photos";
+  $("editor").hidden = inPhotos;
+  $("photo-panel").hidden = !inPhotos;
+  $("mode-source").setAttribute("aria-selected", String(!inPhotos));
+  $("mode-photos").setAttribute("aria-selected", String(inPhotos));
+  renderPhotoCount();
+  if (inPhotos) photoPanel?.render();
+}
+function jumpToPhotoSource(file) {
+  setEditorMode("source");
+  const text = view.state.doc.toString();
+  const refs = scanPhotoRefs(text);
+  const hit = refs.find(r => r.file === file);
+  if (hit) {
+    view.dispatch({ selection: { anchor: hit.from, head: hit.to }, scrollIntoView: true });
+    view.focus();
+  }
+}
+function focusPhoto(file) {
+  if (!canHavePhotos(current)) return;
+  if (editorMode === "photos") {
+    photoPanel?.focusPhotoCard(file);
+  } else {
+    jumpToPhotoSource(file);
+  }
+}
+function applyTextChange(nextText, { reRenderPanel = false } = {}) {
+  const doc = view.state.doc.toString();
+  if (nextText === doc) return;
+  view.dispatch({ changes: { from: 0, to: doc.length, insert: nextText }, userEvent: "input.photo" });
+  if (reRenderPanel && editorMode === "photos") photoPanel?.render();
+}
+async function handlePhotoFiles(fileList) {
+  if (!canHavePhotos(current)) {
+    setStatus("Open a blog post, garden note, or photo album to add photos.", "error");
+    return;
+  }
+  const images = [...fileList].filter(f => f && f.type.startsWith("image/"));
+  if (!images.length) return;
+  const slug = slugOf(current);
+  const isAlbum = isPhotoAlbum(current);
+  const manifest = getPhotoManifest(slug);
+  const existingNames = new Set(manifest.photos.map(p => p.file));
+  for (const k of stagedMedia.keys()) {
+    const pfx = `assets/photos/${slug}/`;
+    if (k.startsWith(pfx) && !stagedMedia.get(k)?.remove) existingNames.add(k.slice(pfx.length));
+  }
+  const processed = [];
+  const startCount = manifest.photos.length;
+  for (let i = 0; i < images.length; i++) {
+    setStatus(`Resizing photo ${i + 1}/${images.length}…`, "busy");
+    try {
+      const p = await processPhotoFile(images[i], existingNames, {
+        prefix: isAlbum && images.length > 1 ? `${String(startCount + i + 1).padStart(2, "0")}-` : "",
+      });
+      processed.push(p);
+    } catch (e) {
+      setStatus(`Couldn’t process ${images[i].name}: ${e.message}`, "error");
+    }
+  }
+  if (!processed.length) return;
+  processed.sort((a, b) => (a.taken || "9999").localeCompare(b.taken || "9999") || a.file.localeCompare(b.file));
+
+  const newEntries = [];
+  for (const p of processed) {
+    const fullPath = `assets/photos/${slug}/${p.file}`;
+    const fullPub = `/${fullPath}`;
+    stagedMedia.set(fullPath, { path: fullPath, blob: p.fullBlob, base64: p.fullBase64, blobUrl: p.fullUrl, pubUrl: fullPub, mime: p.mime });
+    sessionBlobUrls.set(fullPub, p.fullUrl);
+    await saveStagedMedia(branch, fullPath, { blob: p.fullBlob, pubUrl: fullPub, mime: p.mime });
+
+    if (p.thumb && p.thumbBlob) {
+      const thumbPath = `assets/photos/${slug}/${p.thumb}`;
+      const thumbPub = `/${thumbPath}`;
+      stagedMedia.set(thumbPath, { path: thumbPath, blob: p.thumbBlob, base64: p.thumbBase64, blobUrl: p.thumbUrl, pubUrl: thumbPub, mime: p.thumbBlob.type });
+      sessionBlobUrls.set(thumbPub, p.thumbUrl);
+      await saveStagedMedia(branch, thumbPath, { blob: p.thumbBlob, pubUrl: thumbPub, mime: p.thumbBlob.type });
+    }
+
+    const entry = { file: p.file, w: p.w, h: p.h };
+    if (p.thumb) entry.thumb = p.thumb;
+    if (p.taken) entry.taken = p.taken;
+    if (p.camera) entry.camera = p.camera;
+    if (p.lens) entry.lens = p.lens;
+    if (p.exposure) entry.exposure = p.exposure;
+    if (p.caption) entry.caption = p.caption;
+    manifest.photos.push(entry);
+    newEntries.push(entry);
+  }
+  setPhotoManifest(slug, manifest);
+
+  const src = view.state.doc.toString();
+  const imp = ensurePhotosImport(src, isAlbum);
+  const snippet = insertPhotosSnippet(newEntries, isAlbum);
+  if (editorMode === "photos" || isAlbum) {
+    const prefix = imp.insert ? src.slice(0, imp.from) + imp.insert + src.slice(imp.from) : src;
+    const sep = prefix.endsWith("\n\n") ? "" : prefix.endsWith("\n") ? "\n" : "\n\n";
+    applyTextChange(prefix + sep + snippet, { reRenderPanel: true });
+  } else {
+    const { from, to } = view.state.selection.main;
+    const changes = imp.insert ? [{ from: imp.from, insert: imp.insert }] : [];
+    changes.push({ from, to, insert: snippet });
+    view.dispatch({ changes, userEvent: "input.photo" });
+  }
+  refreshDirty();
+  scheduleCompile(0);
+  setStatus(`Added ${newEntries.length} photo${newEntries.length === 1 ? "" : "s"} (unsaved)`, "dirty");
+}
+
+function initPhotoUI() {
+  photoPanel = createPhotoPanel($("photo-panel"), {
+    getSource: () => view.state.doc.toString(),
+    isAlbum: () => isPhotoAlbum(current),
+    getManifestPhotos: () => getPhotoManifest(slugOf(current)).photos,
+    getThumbUrl: file => previewUrlForPhoto(slugOf(current), file, true),
+    updateSource: applyTextChange,
+    onJumpToSource: jumpToPhotoSource,
+    onPickPhotos: () => $("photo-picker").click(),
+    onInsertExisting(meta) {
+      const isAlbum = isPhotoAlbum(current);
+      const src = view.state.doc.toString();
+      const imp = ensurePhotosImport(src, isAlbum);
+      const prefix = imp.insert ? src.slice(0, imp.from) + imp.insert + src.slice(imp.from) : src;
+      const sep = prefix.endsWith("\n\n") ? "" : prefix.endsWith("\n") ? "\n" : "\n\n";
+      applyTextChange(prefix + sep + insertPhotosSnippet([meta], isAlbum), { reRenderPanel: true });
+    },
+    async onDeletePhotoFile(file) {
+      const slug = slugOf(current);
+      const manifest = getPhotoManifest(slug);
+      const entry = manifest.photos.find(p => p.file === file);
+      if (!entry) return;
+      manifest.photos = manifest.photos.filter(p => p.file !== file);
+      setPhotoManifest(slug, manifest);
+      for (const name of [entry.file, entry.thumb].filter(Boolean)) {
+        const repoPath = `assets/photos/${slug}/${name}`;
+        const pubUrl = `/${repoPath}`;
+        if (stagedMedia.get(repoPath)?.blob) {
+          // Brand-new unsaved photo: drop it locally without touching GitHub.
+          stagedMedia.delete(repoPath);
+          await deleteStagedMedia(branch, repoPath);
+        } else {
+          // Already on GitHub (or possibly on GitHub): queue tree deletion.
+          stagedMedia.set(repoPath, { path: repoPath, pubUrl, remove: true });
+          await saveStagedMedia(branch, repoPath, { pubUrl, remove: true });
+        }
+        sessionBlobUrls.delete(pubUrl);
+      }
+      photoPanel?.render();
+      refreshDirty();
+    },
+  });
+
+  $("mode-source").addEventListener("click", () => setEditorMode("source"));
+  $("mode-photos").addEventListener("click", () => setEditorMode("photos"));
+  $("add-photos").addEventListener("click", () => $("photo-picker").click());
+  $("photo-picker").addEventListener("change", e => {
+    const picked = e.target.files;
+    if (picked?.length) handlePhotoFiles(picked);
+    e.target.value = "";
+  });
+
+  // Panel-wide file drag & drop (ignores internal card drags).
+  const panel = $("panel");
+  const overlay = $("drop-overlay");
+  let dragDepth = 0;
+  const isFileDrag = e => [...(e.dataTransfer?.types || [])].includes("Files") && ![...(e.dataTransfer?.types || [])].includes("text/x-lucien-photo-idx");
+  panel.addEventListener("dragenter", e => {
+    if (!isFileDrag(e) || !canHavePhotos(current)) return;
+    e.preventDefault();
+    dragDepth++;
+    overlay.hidden = false;
+  });
+  panel.addEventListener("dragover", e => {
+    if (!isFileDrag(e) || !canHavePhotos(current)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  });
+  panel.addEventListener("dragleave", e => {
+    if (!isFileDrag(e)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) overlay.hidden = true;
+  });
+  panel.addEventListener("drop", e => {
+    if (!isFileDrag(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    overlay.hidden = true;
+    if (e.dataTransfer?.files?.length) handlePhotoFiles(e.dataTransfer.files);
+  });
+
+  // Paste image files directly into the editor.
+  panel.addEventListener("paste", e => {
+    const imgs = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith("image/"));
+    if (!imgs.length || !canHavePhotos(current)) return;
+    e.preventDefault();
+    handlePhotoFiles(imgs);
+  });
+
+  // Hover preview over inline .cm-photo-ref chips in Source mode.
+  let hoverBox = null;
+  $("editor").addEventListener("mouseover", e => {
+    const chip = e.target.closest(".cm-photo-ref");
+    if (!chip) return;
+    const file = chip.dataset.photoFile;
+    const slug = slugOf(current);
+    const url = previewUrlForPhoto(slug, file, true);
+    if (!url) return;
+    if (!hoverBox) {
+      hoverBox = document.createElement("div");
+      hoverBox.className = "photo-hover-preview";
+      document.body.append(hoverBox);
+    }
+    const img = document.createElement("img");
+    img.src = url; img.alt = file;
+    const cap = document.createElement("span");
+    cap.textContent = file;
+    hoverBox.replaceChildren(img, cap);
+    const rect = chip.getBoundingClientRect();
+    hoverBox.style.left = Math.min(rect.left, window.innerWidth - 252) + "px";
+    hoverBox.style.top = (rect.top > 220 ? rect.top - 205 : rect.bottom + 8) + "px";
+    hoverBox.hidden = false;
+  });
+  $("editor").addEventListener("mouseout", e => {
+    if (hoverBox && e.target.closest(".cm-photo-ref") && !e.relatedTarget?.closest?.(".cm-photo-ref")) {
+      hoverBox.hidden = true;
+    }
+  });
+}
 
 (async () => {
   view = new EditorView({ parent: $("editor"), state: EditorState.create({ doc: "", extensions: [basicSetup, editorTheme] }) });
   // Download and start the compiler while the sources load.
   const compilerReady = startCompiler().then(() => true, e => {
     step(""); console.error("[edit] compiler failed to start", e);
-    setStatus("Typst compiler failed to start: " + e.message + (backendName() === "none" ? " (this browser lacks the features it needs; try a recent Chrome, Edge or Firefox)" : ""), "error");
+    const insecureHttp = location.protocol === "http:" && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    let hint = "";
+    if (backendName() === "none") {
+      hint = insecureHttp
+        ? " (live preview requires HTTPS for SharedArrayBuffer, or Chrome/Edge with JSPI / localhost)"
+        : " (this browser lacks the features it needs; try a recent Chrome, Edge or Firefox)";
+    }
+    compilerError = "Typst compiler failed to start: " + e.message + hint;
+    setStatus(compilerError, "error");
     return false;
   });
   const [buildMeta, proxyAuth] = await Promise.all([
@@ -1741,14 +2244,33 @@ if (EMBED) window.addEventListener("message", e => {
   serverAuth = proxyAuth;
   branch = store.branch;
   readDrafts();
+  initPhotoUI();
+  for (const row of await loadStagedBranch(branch)) {
+    if (row.remove) {
+      stagedMedia.set(row.path, { path: row.path, pubUrl: row.pubUrl, remove: true });
+    } else if (row.blob) {
+      const blobUrl = URL.createObjectURL(row.blob);
+      stagedMedia.set(row.path, { path: row.path, blob: row.blob, blobUrl, pubUrl: row.pubUrl, mime: row.mime });
+      sessionBlobUrls.set(row.pubUrl, blobUrl);
+    }
+  }
   const wanted = hashPath();
   let fallbackReason = "";
   try {
     if (!stage) setStatus("Reading the repository…", "busy");
     await loadTree();
-    if (wanted && !files.has(wanted) && branch === BUILD.branch) {
+    if (branch === BUILD.branch) {
       try {
-        if (await loadSnapshot(wanted)) fallbackReason = "page is only in this build";
+        if (wanted && !files.has(wanted)) {
+          if (await loadSnapshot(wanted)) fallbackReason = "page is only in this build";
+        } else {
+          const built = await fetchSnapshot();
+          const missingTemplate = Object.keys(built.files).some(p => p.startsWith("lib/") && !files.has(p));
+          if (missingTemplate) {
+            await loadSnapshot();
+            fallbackReason = "templates are only in this build";
+          }
+        }
       } catch (e) { console.warn("[edit] couldn't check the built-in copy:", e); }
     }
     // Templates and data are small and needed by every page; load them up front.

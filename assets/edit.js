@@ -180,6 +180,7 @@
           history.pushState({ lucienEdit: true, path: m.path || null, url: targetUrl }, "", siteHref(targetUrl, m.anchor || ""));
         }
         ensureGraphs(main);
+        window.__lucienInitLightbox?.(main);
         const anchor = m.anchor && document.getElementById(m.anchor);
         if (anchor && main.contains(anchor)) anchor.scrollIntoView();
         else if (m.changedPage) window.scrollTo(0, 0);
@@ -214,6 +215,13 @@
   }
   document.addEventListener("click", e => {
     if (!dock || !frame || e.defaultPrevented || !wants(e)) return;
+    if (e.target.closest(".compare-range, .filmstrip-btn")) return;
+    const photoEl = e.target.closest("[data-photo-file]");
+    if (photoEl && main.contains(photoEl) && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      frame.contentWindow.postMessage({ type: "focus-photo", file: photoEl.dataset.photoFile }, location.origin);
+      return;
+    }
     const target = e.target.closest("a[href]");
     if (!target || target.hasAttribute("download") || target.closest(".edit-dock")) return;
     if (target.dataset.editPath) {

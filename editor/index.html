@@ -17,8 +17,8 @@
       addEventListener("storage", e => { if (e.key === "theme") apply(e.newValue); });
     })();
   </script>
-  <link rel="stylesheet" href="editor.css?v=2">
-  <link rel="stylesheet" href="quick-switcher.css?v=2">
+  <link rel="stylesheet" href="editor.css?v=6">
+  <link rel="stylesheet" href="quick-switcher.css?v=6">
   <script type="importmap">
     {
       "imports": {
@@ -64,7 +64,18 @@
       <button id="insert-note" type="button" disabled title="Type [[ or press Ctrl/⌘ K to link a note">Link note…</button>
       <button id="split-note" type="button" disabled title="Select a passage to extract it into a linked note">Extract note</button>
     </div>
+    <div id="photo-tools" hidden>
+      <div class="mode-switch" role="tablist" aria-label="Editor view">
+        <button id="mode-source" type="button" role="tab" aria-selected="true">Source</button>
+        <button id="mode-photos" type="button" role="tab" aria-selected="false">Photos <span id="photo-count" class="mode-count"></span></button>
+      </div>
+      <span class="spacer"></span>
+      <button id="add-photos" type="button" title="Add photos (or drag &amp; drop / paste)">+ Add photos</button>
+      <input id="photo-picker" type="file" accept="image/*" multiple hidden>
+    </div>
+    <div id="drop-overlay" hidden>Drop photos to resize &amp; add</div>
     <div id="editor"></div>
+    <div id="photo-panel" hidden></div>
     <ol id="diagnostics" class="diagnostics" aria-label="Compiler messages"></ol>
     <details id="backlinks" hidden>
       <summary>Backlinks</summary>
@@ -116,13 +127,14 @@
         <select id="new-kind">
           <option value="note">Garden note</option>
           <option value="post">Blog post</option>
+          <option value="album">Photo album</option>
           <option value="page">Page</option>
         </select>
       </label>
       <label>Title <input id="new-title" type="text" required></label>
       <label>Slug <input id="new-slug" type="text" pattern="[a-z0-9][a-z0-9-]*" required spellcheck="false"></label>
       <menu>
-        <button value="cancel" type="submit" formnovalidate>Cancel</button>
+        <button id="new-cancel" value="cancel" type="button">Cancel</button>
         <button value="ok" type="submit" class="primary">Create</button>
       </menu>
     </form>
@@ -157,6 +169,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="editor.js?v=2"></script>
+  <script type="module" src="editor.js?v=6"></script>
 </body>
 </html>

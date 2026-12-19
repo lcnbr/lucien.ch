@@ -166,11 +166,18 @@ fn snapshot(root: &Path, include_drafts: bool) -> Result<Map<String, Value>> {
         .filter_map(|p| p.strip_prefix("content/")?.strip_suffix(".typ"))
         .map(|stem| format!("data/{stem}/"))
         .collect();
+    let private_photo_json: Vec<_> = skip.iter()
+        .filter_map(|p| p.strip_prefix("content/")?.strip_suffix(".typ")?.rsplit('/').next())
+        .map(|slug| format!("data/photos/{slug}.json"))
+        .collect();
     let mut files = Map::new();
     for d in ["content", "lib", "data"] {
         for f in util::files(&root.join(d))? {
             let rel = util::rel(&f, root);
-            if skip.contains(&rel) || private_folders.iter().any(|folder| rel.starts_with(folder)) {
+            if skip.contains(&rel)
+                || private_folders.iter().any(|folder| rel.starts_with(folder))
+                || private_photo_json.contains(&rel)
+            {
                 continue;
             }
             let bytes = fs::read(&f)?;
@@ -223,7 +230,7 @@ fn mirror_packages(packages: &Path, local_packages: &Path) -> Result<usize> {
 
 pub fn build(root: &Path, dist: &Path, include_drafts: bool) -> Result<()> {
     let out = dist.join("edit");
-    copy_tree(&root.join("editor"), &out, &["README.md", "codemirror-entry.js"])?;
+    copy_tree(&root.join("editor"), &out, &["README.md", "codemirror-entry.js", "tests"])?;
     let vendor = out.join("vendor");
 
     // Cloudflare Pages header rules: cross-origin isolation lets the editor use
@@ -332,6 +339,30 @@ mod tests {
         let all = snapshot(&root, true).unwrap();
         assert!(all.contains_key(draft) && all.contains_key(private) && all.contains_key(public));
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn snapshot_skips_draft_photo_manifest() {
+        let root = std::env::temp_dir().join(format!("site-photo-snapshot-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let draft = "content/photos/secret-trip.typ";
+        let private = "data/photos/secret-trip.json";
+        let public = "data/photos/public-trip.json";
+        for (path, body) in [
+            (draft, "#show: album.with(title: [Secret], draft: true)"),
+            (private, r#"{"slug":"secret-trip","photos":[]}"#),
+            (public, r#"{"slug":"public-trip","photos":[]}"#),
+        ] {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, body).unwrap();
+        }
+        let visible = snapshot(&root, false).unwrap();
+        assert!(!visible.contains_key(draft) && !visible.contains_key(private));
+        assert!(visible.contains_key(public));
+        let all = snapshot(&root, true).unwrap();
+        assert!(all.contains_key(draft) && all.contains_key(private) && all.contains_key(public));
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

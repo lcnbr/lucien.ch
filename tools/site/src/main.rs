@@ -19,6 +19,7 @@ mod drafts;
 mod editor;
 mod manifest;
 mod mathml;
+mod photos;
 mod publications;
 mod serve;
 mod util;
@@ -46,6 +47,11 @@ usage: cargo site <command> [options]
     --dir DIR          serve DIR instead of dist/ (say, a --drafts --out DIR build)
   blogroll FILE...     parse local feed files and print what the blogroll keeps
   publications         fetch publications from INSPIRE-HEP into build/publications.json
+  album new SLUG [PATH...] [--title TITLE] [--date YYYY-MM-DD] [--location PLACE] [--summary TEXT] [--public]
+                       ingest photos into assets/photos/SLUG/ and scaffold content/photos/SLUG.typ
+  photos add SLUG PATH...
+                       resize photos into assets/photos/SLUG/ and update data/photos/SLUG.json
+  photos sync SLUG     sync assets/photos/SLUG/ with data/photos/SLUG.json
   mathml-fix DIR       apply the MathML fix-up to every .html file under DIR
 ";
 
@@ -71,6 +77,8 @@ fn run() -> Result<()> {
             }
         }
         "publications" => publications::write(&root()?, false),
+        "album" => photos::cmd_album(&root()?, &rest),
+        "photos" => photos::cmd_photos(&root()?, &rest),
         "mathml-fix" => {
             let dir = rest.first().context("mathml-fix needs a directory")?;
             println!("mathml_fix: {} files changed", mathml::fix_tree(Path::new(dir))?);
@@ -173,6 +181,10 @@ fn build(o: &BuildOptions) -> Result<()> {
     if dist.exists() {
         fs::remove_dir_all(&dist).with_context(|| format!("removing {}", dist.display()))?;
     }
+    if o.watch {
+        fs::create_dir_all(&dist)?;
+        copy_photo_assets(&dist, &m.photo_assets)?;
+    }
     util::run(
         Command::new("typst")
             .arg(if o.watch { "watch" } else { "compile" })
@@ -190,6 +202,7 @@ fn build(o: &BuildOptions) -> Result<()> {
         return Ok(());
     }
 
+    copy_photo_assets(&dist, &m.photo_assets)?;
     build_cv_pdfs(&root, &dist)?;
     println!("mathml_fix: {} files changed", mathml::fix_tree(&dist)?);
     if o.editor {
@@ -253,6 +266,20 @@ fn check_out_dir(root: &Path, out: &Path) -> Result<()> {
         Some(why) => bail!("refusing to use {} as the output directory: {why}", out.display()),
         None => Ok(()),
     }
+}
+
+fn copy_photo_assets(dist: &Path, photo_assets: &[(PathBuf, String)]) -> Result<()> {
+    for (src, out) in photo_assets {
+        let dest = dist.join(out);
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::copy(src, &dest).with_context(|| format!("copying {} to {}", src.display(), dest.display()))?;
+    }
+    if !photo_assets.is_empty() {
+        println!("photos: copied {} assets into {}", photo_assets.len(), dist.display());
+    }
+    Ok(())
 }
 
 /// The CV as PDF, one per language, next to the /cv/ page (lib/cv.typ).
