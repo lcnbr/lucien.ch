@@ -22,7 +22,7 @@
 
 I've always had quite a fascination with logos. I remember as a kid trying to come up with a sort of signature for my drawings and paintings, having seen that a lot of artists had distinctive signatures. I was also really into architecture at the time, and I think skylines were all the rage. So my first logo was Lulu, my nickname since always, with a skyline (of no real city), and a sun that completed it into a rectangular shape. It actually isn't all that bad if I'm honest, especially for a 13 year old. Of course the sun gives it a very childish aspect, but it is sort of offset by the geometry of it all. 
 
-I had thus gotten the logo bug. It is a very satisfying and challenging artistic problem, because you are trying to communicate something in the most succinct way, without loosing too much in the process. It still needs to be distinctive.
+I had thus gotten the logo bug. It is a very satisfying and challenging artistic problem, because you are trying to communicate something in the most succinct way, without loosing too much in the process. It still needs to be distinctive and memorable, without being too complicated to recognize easily. Mind you, the "need" here is very different for a child and a company!
 
 A small geometric mark is at its best when every stroke carries a single idea and nothing is left over. When you define that mark in code rather than dragging Bézier handles by hand, two nice things happen for free: the exact same geometry can drive an animation, and its symmetries tell you straight away how to tile the plane with it.
 
