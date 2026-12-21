@@ -20,6 +20,8 @@
 
 #logo-assets()
 
+I've always had quite a fascination with logos. I remember as a kid trying to come up with a sort of signature for my drawings and paintings, having seen that a lot of artists had distinctive signatures. I was also really into architecture at the time, and I think skylines were all the rage. So my first logo was Lulu with a skyline, and a sun that completes this. It actually isn't all that bad if I'm honest, especially for a 10 year old.  
+
 A small geometric mark is at its best when every stroke carries a single idea and nothing is left over. When you define that mark in code rather than dragging Bézier handles by hand, two nice things happen for free: the exact same geometry can drive an animation, and its symmetries tell you straight away how to tile the plane with it.
 
 Here are five marks I have worked with—my own site logo first, followed by four marks from our Local Unitarity collaboration (`LU`, `γLOOP`, `αLOOP`, and `γBOARD`), with plane tilings for `LU` and `γLOOP`.
