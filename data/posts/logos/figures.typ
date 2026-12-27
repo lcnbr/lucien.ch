@@ -47,9 +47,9 @@
 
 // 1. Interactive Wide & Soft trampoline animation for L U L U <-> _ . . _ . .
 #let lulu-animation() = context {
-  let caption = [The site mark `_ . . _ . .` is the horizontal slices of *L U L U*—the bottom bars of the two `L`s and the top tips of the two `U`s. Click the stage to flip, hover individual letters to bounce them, or drag the slider.]
+  let caption = [Click the stage to flip, hover individual letters to bounce them, or drag the slider.]
   if target() != "html" {
-    return figure([Interactive animation of *L U L U* transforming into `_ . . _ . .` (available in the HTML version).], caption: caption)
+    return figure([Interactive animation of *L U L U* transforming into `―― • • ―― • •` (available in the HTML version).], caption: caption)
   }
   figure(html.elem("div", attrs: (class: "logo-widget", "data-lulu-widget": ""), {
     html.elem("div", attrs: (class: "logo-stage-wrap", "data-el": "stage-hit", title: "Click to flip, or hover letters to bounce them"), {
@@ -106,7 +106,7 @@
       })
       html.elem("span", attrs: (class: "logo-end active", "data-el": "lbl-start"), [LULU])
       html.elem("input", attrs: (class: "logo-scrubber", type: "range", min: "0", max: "1000", value: "0", "data-el": "scrubber", "aria-label": "Animation progress"))
-      html.elem("span", attrs: (class: "logo-end", "data-el": "lbl-end"), [―••―••])
+      html.elem("span", attrs: (class: "logo-end", "data-el": "lbl-end"), [――― • • ―― • •])
     })
   }), caption: caption)
 }
