@@ -22,19 +22,21 @@
 
 I've always had quite a fascination with logos. I remember as a kid trying to come up with a sort of signature for my drawings and paintings, having seen that a lot of artists had distinctive signatures. I was also really into architecture at the time, and I think skylines were all the rage. So my first logo was Lulu, my nickname since always, with a skyline (of no real city), and a sun that completed it into a rectangular shape. It actually isn't all that bad if I'm honest, especially for a 13 year old. Of course the sun gives it a very childish aspect, but it is sort of offset by the geometry of it all. 
 
-I had thus gotten the logo bug. It is a very satisfying and challenging artistic problem, because you are trying to communicate something in the most succinct way, without loosing too much in the process. It still needs to be distinctive and memorable, without being too complicated to recognize easily. Mind you, the "need" here is very different for a child and a company!
+I had thus gotten the logo bug. 
+It is a very satisfying and challenging artistic problem, because you are trying to communicate something in the most succinct way, without loosing too much in the process. 
+It still needs to be distinctive and memorable, without being too complicated to recognize easily. 
+Mind you, the "need" here is very different for a child and a company!
 
-A small geometric mark is at its best when every stroke carries a single idea and nothing is left over. When you define that mark in code rather than dragging Bézier handles by hand, two nice things happen for free: the exact same geometry can drive an animation, and its symmetries tell you straight away how to tile the plane with it.
+So whenever I have the opportunity to design a logo, I try to take it. Of course that starts with my own logo.
 
-Here are five marks I have worked with—my own site logo first, followed by four marks from our Local Unitarity collaboration (`LU`, `γLOOP`, `αLOOP`, and `γBOARD`), with plane tilings for `LU` and `γLOOP`.
 
-= My own mark: ― • • ― • •
+= ― • • ― • •
 
-The dash-dot-dot-dash-dot-dot strip in the corner of this site is not Morse code. It is the letters *L U L U* reduced to one horizontal slice: the bottom bars of the two `L`s become the dashes, and the top tips of the two `U`s become the pairs of dots.#footnote[In plain Unicode, the single-row strip can be written `―••―••` (`U+2015` _horizontal bar_ and `U+2022` _bullet_), or—stacked into two rows like the favicon—the whole mark fits into just two code points: `=∷` (`U+003D` followed by `U+2237` _proportion_).]
+The dash-dot-dot-dash-dot-dot strip in the corner of this site is not Morse code. It is the letters *L U L U* reduced to one horizontal slice: the bottom bars of the two `L`s become the dashes, and the top tips of the two `U`s become the pairs of dots.
 
 #lulu-animation()
 
-The whole logo is specified once, by four numbers in `lib/logo.typ`: dashes `1.65` units long and `0.40` thick with rounded ends, dots `0.52` across, and `0.50` gaps between pieces (`7.88` units in all).#footnote[The dots are slightly wider than the dash thickness (`0.52` against `0.40`) for optical weight: a circle with the same diameter as a long bar looks timid next to it. In the animation above, the dots swell into that optical weight mid-drop.] From that single tuple, the site draws the inline SVG in the header and footer, stacks it into two rows for the favicon, prints it onto the PDF CV, and turns it into the scroll mark that crawls around the edge of the window as you read.
+Arguably this is almost too minimal, but I like the fact that it invites questioning from the viewer. The animation immediately answers its origin, and the simplicity makes it possible to use it in multiple ways, like this site's scrollbar or stacked as a favicon. Also the dimensions are not really very important, so it can be reproduced in unicode#footnote[In plain Unicode, the single-row strip can be written `―••―••` (`U+2015` _horizontal bar_ and `U+2022` _bullet_), or—stacked into two rows like the favicon—the whole mark fits into just two code points: `=∷` (`U+003D` followed by `U+2237` _proportion_).] making it extremely portable.
 
 = Local Unitarity (`LU`)
 
