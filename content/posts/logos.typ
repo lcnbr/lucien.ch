@@ -36,7 +36,7 @@ The dash-dot-dot-dash-dot-dot strip in the corner of this site is not Morse code
 
 #lulu-animation()
 
-Arguably this is almost too minimal, but I like the fact that it invites questioning from the viewer. The animation immediately answers its origin, and the simplicity makes it possible to use it in multiple ways, like this site's scrollbar or stacked as a favicon. Also the dimensions are not really very important, so it can be reproduced in unicode#footnote[In plain Unicode, the single-row strip can be written `―••―••` (`U+2015` _horizontal bar_ and `U+2022` _bullet_), or—stacked into two rows like the favicon—the whole mark fits into just two code points: `=∷` (`U+003D` followed by `U+2237` _proportion_).] making it extremely portable.
+Arguably this is almost too minimal, but I like the fact that it invites questioning from the viewer. The animation immediately answers its origin, and the simplicity makes it possible to use it in multiple ways, like this site's scrollbar or stacked as a favicon. Also the dimensions are not really very important, so it can be reproduced in unicode#footnote[In plain Unicode, the single-row strip can be written `―••―••` (`U+2015` _horizontal bar_ and `U+2022` _bullet_), or—stacked into two rows like the favicon—the whole mark fits into just two code points: `=∷` (`U+003D` followed by `U+2237` _proportion_).] making it extremely portable. Also it can essentially be drawn in any svg editor/ software. As I am a fan of typst, I of course went for that to draw it and iterate on the dimensions. The logo is so simple that normal typst primitives are enough, but I also wanted to learn cetz, so I used it here.
 
 = Local Unitarity (`LU`)
 
@@ -44,17 +44,22 @@ Arguably this is almost too minimal, but I like the fact that it invites questio
 I'm a PhD student working at the university of Bern, and the workhorse method that underpins my research is Local Unitarity (developed by my supervisor). 
 Local Unitarity puts real and virtual contributions to a scattering cross-section into one shared representation, cutting forward-scattering graphs into an amplitude and its conjugate. 
 
-So of course I wanted to make a logo, that would sort of represent this method and our collaboration. Since it involves cutting graphs, and it enables direct monte-carlo integration, I knew it needed to have the integral symbol, some sort of cutting visual, and naturally include the initials of Local Unitarity (LU). 
+So of course I wanted to make a logo, that would sort of represent this method and our collaboration. Since it involves cutting graphs, and it enables direct monte-carlo integration, I knew it needed to have the integral symbol, some sort of cutting visual, and naturally include the initials of Local Unitarity (LU). I landed on an ambigram, cut by an integral sign
+#footnote[it is not lost on me that it also spells out my nickname LULU, but I assure you it was not intentional!].
+
+
+#lu-mark()
+
+I then showed this to my colleages, and one of them came back with a brilliant idea, what if we tiled the plane with it? The original logo was of course not designed with this in mind so the tiling wasn't perfect, so I went back with the tiling constraint to the single logo. This essentially forced the design in (classic form following function), and landed on a very cohesive and _tilable_ logo!
+
+The way this logo is drawn also forced me to understand how actual logo design is made. I always start by drawing out my ideas on normal pencil and paper, and only really 
 
 
 
-
-#footnote[it is not lost on me that ]
 
 
 The `LU` mark turns that picture into an ambigram: the letters `L U` sit on the bottom, a $180 degree$-rotated copy sits on top, and a single cubic Bézier wave slices through all three uprights like a unitarity cut.
 
-#lu-mark()
 
 Rather than faking the gaps where the cut crosses the letters by painting a thicker stroke in the background colour, the newer outline version constructs `LU` as a closed filled polygon and subtracts a widened parallel copy of the Bézier wave directly from it. Every gap follows the exact curvature of the wave and stays genuinely transparent on any surface.
 
