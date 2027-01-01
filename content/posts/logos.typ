@@ -40,7 +40,19 @@ Arguably this is almost too minimal, but I like the fact that it invites questio
 
 = Local Unitarity (`LU`)
 
-Local Unitarity puts real and virtual contributions to a scattering cross-section into one shared representation, cutting forward-scattering graphs across the middle into an amplitude and its conjugate. The `LU` mark turns that picture into an ambigram: the letters `L U` sit on the bottom, a $180 degree$-rotated copy sits on top, and a single cubic Bézier wave slices through all three uprights like a unitarity cut.
+
+I'm a PhD student working at the university of Bern, and the workhorse method that underpins my research is Local Unitarity (developed by my supervisor). 
+Local Unitarity puts real and virtual contributions to a scattering cross-section into one shared representation, cutting forward-scattering graphs into an amplitude and its conjugate. 
+
+So of course I wanted to make a logo, that would sort of represent this method and our collaboration. Since it involves cutting graphs, and it enables direct monte-carlo integration, I knew it needed to have the integral symbol, some sort of cutting visual, and naturally include the initials of Local Unitarity (LU). 
+
+
+
+
+#footnote[it is not lost on me that ]
+
+
+The `LU` mark turns that picture into an ambigram: the letters `L U` sit on the bottom, a $180 degree$-rotated copy sits on top, and a single cubic Bézier wave slices through all three uprights like a unitarity cut.
 
 #lu-mark()
 
