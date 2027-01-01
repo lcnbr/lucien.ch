@@ -52,20 +52,21 @@ So of course I wanted to make a logo, that would sort of represent this method a
 
 I then showed this to my colleages, and one of them came back with a brilliant idea, what if we tiled the plane with it? The original logo was of course not designed with this in mind so the tiling wasn't perfect, so I went back with the tiling constraint to the single logo. This essentially forced the design in (classic form following function), and landed on a very cohesive and _tilable_ logo!
 
-The way this logo is drawn also forced me to understand how actual logo design is made. I always start by drawing out my ideas on normal pencil and paper, and only really 
+The way this logo is drawn also forced me to understand how actual logo design is made. I always start by drawing out my ideas on normal pencil and paper, and only really go to typst once I am mostly happy with the idea. I don't have that much experience with digital design so to simplify my life, I used stroked simple paths (since the logo is simple enough). However I very quickly hit two problems:
 
+1. Joining strokes is finicky, either you let them overlap (with round endcaps), or you are left with 0 width spaces that can be visible depending on the svg viewer you use.
+2. To get the integral sign to look like it cuts through well, I need to fake it with a background colored stroke, since there is no other way to get the stroke to end in a way that follow the integral sign's curve
 
+Both of these were signs I was using a setup that was a bit too primitive for what I wanted to create. The key observation was that instead of using a stroked path, which can be interpreted differently based on the viewer and cannot express the cutting with the integral, I should be using zero width paths that are closed and filled. This give me full control over the "stroke" width, allows for joining (using cetz boolean ops) and lets me correctly implement the cutting.
 
-
-
-The `LU` mark turns that picture into an ambigram: the letters `L U` sit on the bottom, a $180 degree$-rotated copy sits on top, and a single cubic Bézier wave slices through all three uprights like a unitarity cut.
-
-
-Rather than faking the gaps where the cut crosses the letters by painting a thicker stroke in the background colour, the newer outline version constructs `LU` as a closed filled polygon and subtracts a widened parallel copy of the Bézier wave directly from it. Every gap follows the exact curvature of the wave and stays genuinely transparent on any surface.
-
-What makes `LU` tile so cleanly is the pair of symmetries built into its outline (`line-width = 0.5`). The cut wave runs from $(-2.75, 0.75)$ to $(2.75, -0.75)$ with vertical tangents at both ends—a displacement of $bold(a) = (5.5, -1.5)$—so shifting copies by $bold(a)$ joins every wave smoothly into an unbroken ribbon. Stacking rows along $bold(b) = (2.25, 3.5)$ then fuses each tile's top inverted `˥` foot flush onto the bottom `L` foot of the copy above.#footnote[Rotating the whole lattice by $-arctan(1.5 slash 5.5) approx -15.3 degree$ levels the continuous waves horizontally across the page—try the *Level wave* toggle below.]
+It wasn't as smooth sailing as I make it out to be. This is mainly because the typst ecosystem is not necessarily fully mature, nor is it really designed for such in depth svg work. But we live in the agentic era, so I could make the perfect toolkit myself! Eventually this lead to the kurvst library, whose most usefull function for this project was to enable offsetting curves. This combined with boolean operations make this logo quite easy to realize! Having it in typst also means that tiling is essentially two for loops away!
 
 #lu-tiling()
+
+What makes `LU` tile so cleanly is the pair of symmetries built into its outline (`line-width = 0.5`). The cut wave runs from $(-2.75, 0.75)$ to $(2.75, -0.75)$ with vertical tangents at both ends—a displacement of $bold(a) = (5.5, -1.5)$—so shifting copies by $bold(a)$ joins every wave smoothly into an unbroken ribbon. Stacking rows along $bold(b) = (2.25, 3.5)$ then fuses each tile's top inverted `˥` foot flush onto the bottom `L` foot of the copy above.#footnote[Rotating the whole lattice by $-arctan(1.5 slash 5.5) approx -15.3 degree$ levels the continuous waves horizontally across the page—try the *Level wave* toggle below.] 
+
+Also since I now expres it as an outline, I can get the outline version of the logo and the tiling, so I could cut it out with a laser cutter!
+
 
 = GammaLoop (`γLOOP`)
 
