@@ -113,7 +113,7 @@
 
 // 2a. Standalone Local Unitarity (LU) mark
 #let lu-mark() = context {
-  let caption = [The Local Unitarity (`LU`) mark: `L U` paired with its $180 degree$-rotated copy, cut across all three uprights by a cubic Bézier wave with real transparent gaps.]
+  let caption = [The Local Unitarity (`LU`) logo]
   if target() != "html" {
     return figure(image("svg/local-unitarity.svg", width: 3.5cm), caption: caption)
   }
